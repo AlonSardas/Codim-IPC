@@ -26,7 +26,10 @@ include_directories(${CMAKE_CURRENT_SOURCE_DIR}/Library)
 find_package(PythonInterp 3 REQUIRED)
 add_subdirectory(Externals)
 
-include(pybind11)
+# pybind11 is expected to be installed in the Python environment (pip install pybind11); the configure step needs its
+# CMake directory, e.g.  cmake -S . -B build -Dpybind11_DIR=$(python -m pybind11 --cmakedir)
+set(PYBIND11_FINDPYTHON ON)
+find_package(pybind11 CONFIG REQUIRED)
 include_directories(Externals/flat_hash_map)
 include_directories(Externals/meta/include)
 

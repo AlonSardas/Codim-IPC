@@ -61,12 +61,4 @@ download_project(
 )
 add_subdirectory(${Cabana_SOURCE_DIR} ${Cabana_BINARY_DIR})
 
-# Download and add kokkos-kernels
-download_project(
-  PROJ Kokkos_kernels
-  GIT_REPOSITORY https://github.com/kokkos/kokkos-kernels
-  GIT_TAG 3.1.01
-  UPDATE_DISCONNECTED 1
-)
-add_subdirectory(${Kokkos_kernels_SOURCE_DIR} ${Kokkos_kernels_BINARY_DIR})
 set(CUDA_FOUND ${CUDA_FOUND} PARENT_SCOPE)

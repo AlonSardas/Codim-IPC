@@ -26,8 +26,7 @@ include_directories(${CMAKE_CURRENT_SOURCE_DIR}/Library)
 find_package(PythonInterp 3 REQUIRED)
 add_subdirectory(Externals)
 
-set(PYBIND11_CPP_STANDARD -std=c++1z)
-find_package(pybind11 CONFIG REQUIRED)
+include(pybind11)
 include_directories(Externals/flat_hash_map)
 include_directories(Externals/meta/include)
 

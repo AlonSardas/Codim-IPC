@@ -28,6 +28,11 @@
 #include <amgcl/profiler.hpp>
 
 #include <pybind11/pybind11.h>
+#include <boost/property_tree/ptree.hpp>
+namespace pybind11 { namespace detail {
+template <> struct is_copy_constructible<boost::property_tree::ptree> : std::true_type {};
+template <> struct is_move_constructible<boost::property_tree::ptree> : std::true_type {};
+}}
 
 #include <boost/property_tree/ptree.hpp>
 #include <boost/property_tree/json_parser.hpp>

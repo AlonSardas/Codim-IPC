@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.2 FATAL_ERROR)
+cmake_minimum_required(VERSION 3.5 FATAL_ERROR)
 
 if (NOT APPLE)
 set(CMAKE_C_COMPILER /usr/bin/gcc)
@@ -17,7 +17,7 @@ if (ENABLE_FEM_SHELL)
 endif()
 
 set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_FLAGS  "${CMAKE_CXX_FLAGS} -mfma -mbmi2 -mavx2 -fPIC -Wno-unused-variable -Wno-sign-compare -Wno-reorder")
+set(CMAKE_CXX_FLAGS  "${CMAKE_CXX_FLAGS} -mfma -mbmi2 -mavx2 -fPIC -Wno-unused-variable -Wno-sign-compare -Wno-reorder -include cstdint -include limits -Wno-changes-meaning -Wno-template-body")
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/build")
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/build")
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/CMake)
@@ -27,7 +27,7 @@ find_package(PythonInterp 3 REQUIRED)
 add_subdirectory(Externals)
 
 set(PYBIND11_CPP_STANDARD -std=c++1z)
-add_subdirectory(Externals/pybind11-master)
+find_package(pybind11 CONFIG REQUIRED)
 include_directories(Externals/flat_hash_map)
 include_directories(Externals/meta/include)
 

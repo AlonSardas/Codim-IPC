@@ -7,6 +7,7 @@
 
 #include <FEM/Shell/IMPLICIT_EULER.h>
 #include <FEM/Shell/SPLITTING_IE.h>
+#include <FEM/Shell/QUAD_PSI.h>
 
 namespace py = pybind11;
 namespace JGSL {
@@ -1121,6 +1122,18 @@ void Export_Discrete_Shell(py::module& m) {
     shell_m.def("XZ_As_Texture", &XZ_As_Texture<double, 3>);
 
     shell_m.def("Adjust_Material", &Adjust_Material<double, 3>);
+
+    // quadratic Psi(a, b) shell energy (replaces membrane + bending), see QUAD_PSI.h
+    shell_m.def("Set_Quadratic_Psi", &Set_Quadratic_Psi<double, 3>,
+        py::arg("X0"), py::arg("Elem"),
+        py::arg("Cxx"), py::arg("Czz"), py::arg("Cxz"), py::arg("G"),
+        py::arg("Dxx"), py::arg("Dzz"), py::arg("Dxz"), py::arg("Dtw"),
+        py::arg("tri_begin") = 0, py::arg("tri_end") = -1);
+    shell_m.def("Unset_Quadratic_Psi", &Unset_Quadratic_Psi);
+    // Psi from a Python callable fn(Z, order), see Set_Psi_Model in QUAD_PSI.h
+    shell_m.def("Set_Psi_Model", &Set_Psi_Model<double, 3>,
+        py::arg("X0"), py::arg("Elem"), py::arg("fn"),
+        py::arg("tri_begin") = 0, py::arg("tri_end") = -1);
 }
 
 }

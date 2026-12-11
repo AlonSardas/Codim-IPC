@@ -1,5 +1,9 @@
 #pragma once
 
+#include <Eigen/Dense>
+
+#include <FEM/DATA_TYPE.h>
+
 namespace JGSL {
 
 template <class T>

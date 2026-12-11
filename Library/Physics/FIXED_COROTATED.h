@@ -5,6 +5,8 @@
 #include <Math/VECTOR.h>
 #include <Math/SINGULAR_VALUE_DECOMPOSITION.h>
 #include <FEM/DATA_TYPE.h>
+#include <MPM/DATA_TYPE.h>
+#include <Utils/PROFILER.h>
 #include <numeric>
 
 namespace py = pybind11;

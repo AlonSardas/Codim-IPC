@@ -1,5 +1,11 @@
 #pragma once
 #include <pybind11/pybind11.h>
+#include <FEM/DATA_TYPE.h>
+#include <Physics/FIXED_COROTATED.h>
+#include <Physics/NEOHOOKEAN.h>
+#include <Physics/SYMMETRIC_DIRICHLET.h>
+#include <Physics/STVK_HENCKY.h>
+#include <Utils/PARAMETER.h>
 #include <functional>
 
 namespace JGSL {

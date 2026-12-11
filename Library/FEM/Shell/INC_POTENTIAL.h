@@ -3,7 +3,7 @@
 #include <FEM/Shell/UTILS.h>
 #include <FEM/Shell/MEMBRANE.h>
 #include <FEM/Shell/BENDING.h>
-#include <FEM/Shell/QUAD_PSI.h>
+#include <FEM/Shell/CUSTOM_SHELL_ENERGY.h>
 #include <FEM/Shell/INEXT.h>
 #include <FEM/Shell/ANISO_INEXT.h>
 #include <FEM/Shell/Rod/ROD_STRETCHING.h>
@@ -88,14 +88,14 @@ bool Compute_IncPotential(
                 return false;
             }
         }
-        else if (QuadPsiState().on) {
+        else if (CustomShellEnergyState().on) {
             // quadratic Psi(a, b) replaces both the membrane and the bending energy
-            Compute_QuadPsi_Energy(staticSolve ? 1.0 : h, X, value);
+            Compute_CustomShellEnergy_Energy(staticSolve ? 1.0 : h, X, value);
         }
         else {
             Compute_Membrane_Energy(Elem, staticSolve ? 1.0 : h, DBCb, X, nodeAttr, elemAttr, elasticityAttr, value);
         }
-        if (bendingStiffMult && !QuadPsiState().on) {
+        if (bendingStiffMult && !CustomShellEnergyState().on) {
             Compute_Bending_Energy<T, dim, KL>(Elem, staticSolve ? 1.0 : h, edge2tri, edgeStencil, edgeInfo, thickness, bendingStiffMult, DBCb, X, nodeAttr, elemAttr, elasticityAttr, value);
         }
         
@@ -219,8 +219,8 @@ void Compute_IncPotential_Gradient(
         if (fiberStiffMult[0] > 0 || fiberStiffMult[1] > 0) {
             Compute_Fiber_Gradient(Elem, staticSolve ? 1.0 : h, fiberStiffMult, fiberLimit, DBCb, X, nodeAttr, elemAttr, elasticityAttr);
         }
-        else if (QuadPsiState().on) {
-            Compute_QuadPsi_Gradient(staticSolve ? 1.0 : h, X, nodeAttr);
+        else if (CustomShellEnergyState().on) {
+            Compute_CustomShellEnergy_Gradient(staticSolve ? 1.0 : h, X, nodeAttr);
         }
         else {
             Compute_Membrane_Gradient(Elem, staticSolve ? 1.0 : h, DBCb, X, nodeAttr, elemAttr, elasticityAttr);
@@ -228,7 +228,7 @@ void Compute_IncPotential_Gradient(
         if (kappa_s[0] > 0) {
             Compute_Inextensibility_Gradient(Elem, staticSolve ? 1.0 : h, s, sHat, kappa_s, DBCb, X, nodeAttr, elemAttr, elasticityAttr);
         }
-        if (bendingStiffMult && !QuadPsiState().on) {
+        if (bendingStiffMult && !CustomShellEnergyState().on) {
             Compute_Bending_Gradient<T, dim, KL>(Elem, staticSolve ? 1.0 : h, edge2tri, edgeStencil, edgeInfo, thickness, bendingStiffMult, DBCb, X, nodeAttr, elemAttr, elasticityAttr);
         }
 
@@ -349,8 +349,8 @@ void Compute_IncPotential_Hessian(
         if (fiberStiffMult[0] > 0 || fiberStiffMult[1] > 0) {
             Compute_Fiber_Hessian(Elem, staticSolve ? 1.0 : h, projectSPD, fiberStiffMult, fiberLimit, DBCb, X, nodeAttr, elemAttr, elasticityAttr, triplets);
         }
-        else if (QuadPsiState().on) {
-            Compute_QuadPsi_Hessian(staticSolve ? 1.0 : h, projectSPD, X, triplets);
+        else if (CustomShellEnergyState().on) {
+            Compute_CustomShellEnergy_Hessian(staticSolve ? 1.0 : h, projectSPD, X, triplets);
         }
         else {
             Compute_Membrane_Hessian(Elem, staticSolve ? 1.0 : h, projectSPD, DBCb, X, nodeAttr, elemAttr, elasticityAttr, triplets);
@@ -358,7 +358,7 @@ void Compute_IncPotential_Hessian(
         if (kappa_s[0] > 0) {
             Compute_Inextensibility_Hessian(Elem, staticSolve ? 1.0 : h, projectSPD, s, sHat, kappa_s, DBCb, X, nodeAttr, elemAttr, elasticityAttr, triplets);
         }
-        if (bendingStiffMult && !QuadPsiState().on) {
+        if (bendingStiffMult && !CustomShellEnergyState().on) {
             Compute_Bending_Hessian<T, dim, KL>(Elem, staticSolve ? 1.0 : h, projectSPD, edge2tri, edgeStencil, edgeInfo, thickness, bendingStiffMult, DBCb, X, nodeAttr, elemAttr, elasticityAttr, triplets);
         }
         

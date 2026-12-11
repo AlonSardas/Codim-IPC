@@ -1,18 +1,13 @@
 #pragma once
-// Shell energy Psi(z) defined by a Python function, for the incremental potential.
-//
-//   per triangle:  E_t = A * Psi(z),   z = (a_xx, a_xy, a_yy, b_xx, b_xy, b_yy)
-// the first and second fundamental forms in orthonormal reference coordinates (a = I, b = 0 at rest).
-// The forms, and their derivatives dz/dq and d2z/dq2 with respect to the 18 coordinates q of the triangle's
-// patch (the triangle and its three neighbours), come from libshell through SHELL_GEOMETRY.h. The Python
-// function (Set_Psi_Model) gives Psi and its derivatives dPsi/dz, d2Psi/dz2; this file only applies the chain rule
-//     gradient = A J^T dPsi,    Hessian = A [ J^T d2Psi J + sum_k dPsi_k d2 z_k/dq2 ]
-// (then projects each 18 x 18 block to positive semi-definite) and adds the result to the solver.
-// When switched on it REPLACES the membrane and bending energies of the shell (INC_POTENTIAL.h skips them);
-// inertia, gravity, contact and Dirichlet conditions are unchanged. The rest shape must lie in the x-z plane.
+// Shell energy density Psi given by a Python function. Per triangle: E = A * Psi(z), with
+// z = (a_xx, a_xy, a_yy, b_xx, b_xy, b_yy) the fundamental forms (a = I, b = 0 at rest).
+// z, dz/dq, d2z/dq2 come from SHELL_GEOMETRY.h; Python gives dPsi/dz and d2Psi/dz2.
+// While on, it replaces the built-in membrane and bending energies. The rest shape must lie in the x-z plane.
 
+#include <FEM/DATA_TYPE.h>
 #include <FEM/Shell/SHELL_GEOMETRY.h>
 #include <Math/UTILS.h>
+#include <Utils/PROFILER.h>
 
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
@@ -27,7 +22,7 @@ namespace JGSL {
 namespace py = pybind11;
 using PyArr = py::array_t<double, py::array::c_style | py::array::forcecast>;
 
-struct QUAD_PSI_STATE {
+struct CUSTOM_SHELL_ENERGY_STATE {
     bool on = false;
     py::function* fn = nullptr;                          // the Python Psi model
     std::unique_ptr<LibShell::MeshConnectivity> mesh;    // the triangles of the range (global vertex indices)
@@ -37,8 +32,8 @@ struct QUAD_PSI_STATE {
     Eigen::MatrixXd pos;                                 // current node positions (buffer for libshell)
 };
 
-inline QUAD_PSI_STATE& QuadPsiState() {
-    static QUAD_PSI_STATE s;
+inline CUSTOM_SHELL_ENERGY_STATE& CustomShellEnergyState() {
+    static CUSTOM_SHELL_ENERGY_STATE s;
     return s;
 }
 
@@ -48,10 +43,10 @@ inline QUAD_PSI_STATE& QuadPsiState() {
 // triangle of the range, in order; it must return, per unit reference area:
 //   order 0: psi (T,)    order 1: (psi, dpsi (T,6))    order 2: (psi, dpsi, d2psi (T,6,6))
 template <class T, int dim>
-void Set_Psi_Model(MESH_NODE<T, dim>& X0, MESH_ELEM<dim - 1>& Elem, py::function fn, int triBegin = 0, int triEnd = -1)
+void Set_Custom_Shell_Energy(MESH_NODE<T, dim>& X0, MESH_ELEM<dim - 1>& Elem, py::function fn, int triBegin = 0, int triEnd = -1)
 {
     static_assert(dim == 3, "the shell Psi is implemented for 3D shells");
-    auto& S = QuadPsiState();
+    auto& S = CustomShellEnergyState();
     S.fn = new py::function(fn);  // deliberately never freed (avoids teardown-order crashes)
 
     if (triEnd < 0 || triEnd > (int)Elem.size) triEnd = Elem.size;
@@ -77,7 +72,7 @@ void Set_Psi_Model(MESH_NODE<T, dim>& X0, MESH_ELEM<dim - 1>& Elem, py::function
         S.P[f] = Dm.inverse();
         S.area[f] = 0.5 * std::abs(Dm.determinant());
     }
-    if (maxY > 1e-3) puts("Set_Psi_Model: warning, the rest shape is not flat in the x-z plane");
+    if (maxY > 1e-3) puts("Set_Custom_Shell_Energy: warning, the rest shape is not flat in the x-z plane");
 
     S.mesh.reset(new LibShell::MeshConnectivity(F));
     S.idx.resize(nT);
@@ -92,16 +87,16 @@ void Set_Psi_Model(MESH_NODE<T, dim>& X0, MESH_ELEM<dim - 1>& Elem, py::function
         if (missing) ++nMissing;
     }
     S.on = true;
-    printf("Shell Psi on: %d triangles (%d .. %d), %d with a free edge (libshell: no second-form contribution there)\n",
+    printf("Custom shell energy on: %d triangles (%d .. %d), %d with a free edge (libshell: no second-form contribution there)\n",
         nT, triBegin, triEnd - 1, nMissing);
 }
 
-inline void Unset_Psi_Model() { QuadPsiState().on = false; }
+inline void Unset_Custom_Shell_Energy() { CustomShellEnergyState().on = false; }
 
 // strains of all triangles of the range at the current positions X
 template <class T, int dim>
 std::vector<SHELLGEOM::Strains> Eval_Strains(MESH_NODE<T, dim>& X, int order) {
-    auto& S = QuadPsiState();
+    auto& S = CustomShellEnergyState();
     if (S.pos.rows() != (Eigen::Index)X.size) S.pos.resize(X.size, 3);
     for (int v = 0; v < (int)X.size; ++v) {
         const VECTOR<T, dim>& x = std::get<0>(X.Get_Unchecked(v));
@@ -113,19 +108,19 @@ std::vector<SHELLGEOM::Strains> Eval_Strains(MESH_NODE<T, dim>& X, int order) {
 }
 
 // the strain vectors of all triangles -> Python -> result object
-inline py::object Call_Psi_Model(const std::vector<SHELLGEOM::Strains>& strains, int order) {
+inline py::object Call_Energy_Function(const std::vector<SHELLGEOM::Strains>& strains, int order) {
     PyArr Z({(py::ssize_t)strains.size(), (py::ssize_t)6});
     auto zb = Z.mutable_unchecked<2>();
     for (size_t t = 0; t < strains.size(); ++t)
         for (int k = 0; k < 6; ++k) zb((py::ssize_t)t, k) = strains[t].z[k];
-    return (*QuadPsiState().fn)(Z, order);
+    return (*CustomShellEnergyState().fn)(Z, order);
 }
 
 template <class T, int dim>
-void Compute_QuadPsi_Energy(T h, MESH_NODE<T, dim>& X, T& value) {
-    TIMER_FLAG("Compute_QuadPsi_Energy");
-    auto& S = QuadPsiState();
-    PyArr psi = PyArr::ensure(Call_Psi_Model(Eval_Strains<T, dim>(X, 0), 0));
+void Compute_CustomShellEnergy_Energy(T h, MESH_NODE<T, dim>& X, T& value) {
+    TIMER_FLAG("Compute_CustomShellEnergy_Energy");
+    auto& S = CustomShellEnergyState();
+    PyArr psi = PyArr::ensure(Call_Energy_Function(Eval_Strains<T, dim>(X, 0), 0));
     auto p = psi.unchecked<1>();
     double sum = 0;
     for (size_t t = 0; t < S.idx.size(); ++t) sum += S.area[t] * p((py::ssize_t)t);
@@ -133,11 +128,11 @@ void Compute_QuadPsi_Energy(T h, MESH_NODE<T, dim>& X, T& value) {
 }
 
 template <class T, int dim>
-void Compute_QuadPsi_Gradient(T h, MESH_NODE<T, dim>& X, MESH_NODE_ATTR<T, dim>& nodeAttr) {
-    TIMER_FLAG("Compute_QuadPsi_Gradient");
-    auto& S = QuadPsiState();
+void Compute_CustomShellEnergy_Gradient(T h, MESH_NODE<T, dim>& X, MESH_NODE_ATTR<T, dim>& nodeAttr) {
+    TIMER_FLAG("Compute_CustomShellEnergy_Gradient");
+    auto& S = CustomShellEnergyState();
     auto strains = Eval_Strains<T, dim>(X, 1);
-    py::tuple res = Call_Psi_Model(strains, 1).template cast<py::tuple>();
+    py::tuple res = Call_Energy_Function(strains, 1).template cast<py::tuple>();
     PyArr dpsi = PyArr::ensure(res[1]);
     auto dp = dpsi.unchecked<2>();
     for (size_t t = 0; t < S.idx.size(); ++t) {
@@ -153,11 +148,11 @@ void Compute_QuadPsi_Gradient(T h, MESH_NODE<T, dim>& X, MESH_NODE_ATTR<T, dim>&
 }
 
 template <class T, int dim>
-void Compute_QuadPsi_Hessian(T h, bool projectSPD, MESH_NODE<T, dim>& X, std::vector<Eigen::Triplet<T>>& triplets) {
-    TIMER_FLAG("Compute_QuadPsi_Hessian");
-    auto& S = QuadPsiState();
+void Compute_CustomShellEnergy_Hessian(T h, bool projectSPD, MESH_NODE<T, dim>& X, std::vector<Eigen::Triplet<T>>& triplets) {
+    TIMER_FLAG("Compute_CustomShellEnergy_Hessian");
+    auto& S = CustomShellEnergyState();
     auto strains = Eval_Strains<T, dim>(X, 2);
-    py::tuple res = Call_Psi_Model(strains, 2).template cast<py::tuple>();  // one Python call for all triangles
+    py::tuple res = Call_Energy_Function(strains, 2).template cast<py::tuple>();  // one Python call for all triangles
     PyArr dpsiA = PyArr::ensure(res[1]), d2psiA = PyArr::ensure(res[2]);
     auto dp = dpsiA.unchecked<2>();
     auto d2 = d2psiA.unchecked<3>();

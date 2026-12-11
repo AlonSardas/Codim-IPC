@@ -4,8 +4,8 @@
 // For one triangle ("face") and its three neighbours (the patch of 6 vertices: the face's own 3 vertices,
 // then the vertex of each neighbour opposite to the shared edge) this returns
 //     z = (a_xx, a_xy, a_yy, b_xx, b_xy, b_yy)
-// the first (a) and second (b) fundamental forms in orthonormal coordinates (x, y) of the flat reference
-// sheet (a = I and b = 0 at rest), together with dz/dq (6 x 18) and d2z/dq2 (6 matrices 18 x 18), where q are
+// the first (a) and second (b) fundamental forms in the orthonormal coordinates (x, y) of the face's reference frame
+// (a = I and b = its own second form at the reference mesh), together with dz/dq (6 x 18) and d2z/dq2 (6 matrices 18 x 18), where q are
 // the 18 patch coordinates. Nothing is computed here by hand: libshell gives the forms and their analytic
 // derivatives in the face's barycentric basis (edges q1 - q0, q2 - q0), and this file only changes basis.
 //   first form:  LibShell::firstFundamentalForm          (src/GeometryDerivatives.h)

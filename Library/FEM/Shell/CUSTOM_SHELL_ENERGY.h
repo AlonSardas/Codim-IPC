@@ -1,8 +1,10 @@
 #pragma once
 // Shell energy density Psi given by a Python function. Per triangle: E = A * Psi(z), with
-// z = (a_xx, a_xy, a_yy, b_xx, b_xy, b_yy) the fundamental forms (a = I, b = 0 at rest).
+// z = (a_xx, a_xy, a_yy, b_xx, b_xy, b_yy) the fundamental forms in the triangle's reference frame, which comes from
+// the reference mesh X0 (a = I there, b = the second form of X0). The rest state is whatever Psi says, so X0 itself
+// is strained unless Psi's rest forms are I and b(X0).
 // z, dz/dq, d2z/dq2 come from SHELL_GEOMETRY.h; Python gives dPsi/dz and d2Psi/dz2.
-// While on, it replaces the built-in membrane and bending energies. The rest shape must lie in the x-z plane.
+// While on, it replaces the built-in membrane and bending energies.
 
 #include <FEM/DATA_TYPE.h>
 #include <FEM/Shell/SHELL_GEOMETRY.h>
@@ -37,7 +39,7 @@ inline CUSTOM_SHELL_ENERGY_STATE& CustomShellEnergyState() {
     return s;
 }
 
-// X0: rest positions (in the x-z plane), Elem: triangles. Only triangles triBegin .. triEnd-1 get the energy
+// X0: reference mesh (any surface; it only fixes the coordinates and areas), Elem: triangles. Only triangles triBegin .. triEnd-1 get the energy
 // (triEnd < 0: up to the last one), so other shells in the scene (e.g. an obstacle) are left alone; they must
 // not share nodes with them. Psi: Python callable fn(Z, order) with Z of shape (triangles, 6), one row per
 // triangle of the range, in order; it must return, per unit reference area:
@@ -56,23 +58,26 @@ void Set_Custom_Shell_Energy(MESH_NODE<T, dim>& X0, MESH_ELEM<dim - 1>& Elem, py
     Eigen::MatrixXi F(nT, 3);
     S.P.assign(nT, Eigen::Matrix2d::Identity());
     S.area.assign(nT, 0.0);
-    double maxY = 0;
     for (int f = 0; f < nT; ++f) {
         auto tv = std::get<0>(Elem.Get_Unchecked(triBegin + f));
-        Eigen::Vector2d p[3];
+        Eigen::Vector3d x[3];
         for (int k = 0; k < 3; ++k) {
             F(f, k) = tv[k];
-            const VECTOR<T, dim>& x = std::get<0>(X0.Get_Unchecked(tv[k]));
-            p[k] = Eigen::Vector2d(x[0], x[2]);  // reference coordinates: the world (x, z)
-            maxY = std::max(maxY, std::abs((double)x[1]));
+            const VECTOR<T, dim>& v = std::get<0>(X0.Get_Unchecked(tv[k]));
+            x[k] = Eigen::Vector3d(v[0], v[1], v[2]);
         }
-        Eigen::Matrix2d Dm;
-        Dm.col(0) = p[1] - p[0];
-        Dm.col(1) = p[2] - p[0];
+        // reference axes of the triangle: x = the world x axis projected on its plane (world y if that vanishes),
+        // y = normal cross x. Sheets in any plane work; for one in the world x-z plane this is (x, +-z).
+        Eigen::Vector3d n = (x[1] - x[0]).cross(x[2] - x[0]).normalized();
+        Eigen::Vector3d ex = Eigen::Vector3d::UnitX() - Eigen::Vector3d::UnitX().dot(n) * n;
+        if (ex.norm() < 1e-6) ex = Eigen::Vector3d::UnitY() - Eigen::Vector3d::UnitY().dot(n) * n;
+        ex.normalize();
+        Eigen::Vector3d ey = n.cross(ex);
+        Eigen::Matrix2d Dm;  // columns: the reference edges in (x, y)
+        for (int k = 0; k < 2; ++k) Dm.col(k) << (x[k + 1] - x[0]).dot(ex), (x[k + 1] - x[0]).dot(ey);
         S.P[f] = Dm.inverse();
         S.area[f] = 0.5 * std::abs(Dm.determinant());
     }
-    if (maxY > 1e-3) puts("Set_Custom_Shell_Energy: warning, the rest shape is not flat in the x-z plane");
 
     S.mesh.reset(new LibShell::MeshConnectivity(F));
     S.idx.resize(nT);

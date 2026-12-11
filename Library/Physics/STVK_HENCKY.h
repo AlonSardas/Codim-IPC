@@ -1,6 +1,6 @@
 #pragma once
 
-#include <meta/meta.hpp>
+#include <type_traits>
 
 #include <Math/VECTOR.h>
 #include <Math/SINGULAR_VALUE_DECOMPOSITION.h>
@@ -17,9 +17,8 @@ template<class T>
 using STVK_HENCKY_3 = BASE_STORAGE<MATRIX<T, 3>, T, T, T>;
 
 template<class T, int dim>
-using STVK_HENCKY = meta::if_<
-meta::equal_to<meta::int_<dim>, meta::int_<2>>,
-STVK_HENCKY_2<T>, // F, VOL, LAMBDA, MU, _padding_
+using STVK_HENCKY = std::conditional_t<(dim == 2),
+    STVK_HENCKY_2<T>, // F, VOL, LAMBDA, MU, _padding_
 STVK_HENCKY_3<T>  // F, VOL, LAMBDA, MU
 >;
 

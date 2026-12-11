@@ -1,6 +1,6 @@
 #pragma once
 
-#include <meta/meta.hpp>
+#include <type_traits>
 
 #include <Math/VECTOR.h>
 #include <Math/SINGULAR_VALUE_DECOMPOSITION.h>
@@ -27,8 +27,7 @@ struct FIELDS_WITH_OFFSET<OFFSET, FIXED_COROTATED_3<T>> {
 };
 
 template<class T, int dim>
-using FIXED_COROTATED = meta::if_<
-    meta::equal_to<meta::int_<dim>, meta::int_<2>>, 
+using FIXED_COROTATED = std::conditional_t<(dim == 2),
     FIXED_COROTATED_2<T>, // F, VOL, LAMBDA, MU, _padding_
     FIXED_COROTATED_3<T>  // F, VOL, LAMBDA, MU
 >;

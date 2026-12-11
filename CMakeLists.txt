@@ -31,7 +31,6 @@ add_subdirectory(Externals)
 set(PYBIND11_FINDPYTHON ON)
 find_package(pybind11 CONFIG REQUIRED)
 include_directories(Externals/flat_hash_map)
-include_directories(Externals/meta/include)
 
 pybind11_add_module(JGSL Library/EXPORTER.cpp
   Library/Math/Distance/EVCTCD/CTCD.cpp)

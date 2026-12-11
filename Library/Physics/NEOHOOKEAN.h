@@ -1,6 +1,6 @@
 #pragma once
 
-#include <meta/meta.hpp>
+#include <type_traits>
 
 #include <Math/VECTOR.h>
 #include <Math/SINGULAR_VALUE_DECOMPOSITION.h>
@@ -17,8 +17,7 @@ template<class T>
 using NEOHOOKEAN_3 = BASE_STORAGE<MATRIX<T, 3>, T, T, T>;
 
 template<class T, int dim>
-using NEOHOOKEAN = meta::if_<
-    meta::equal_to<meta::int_<dim>, meta::int_<2>>,
+using NEOHOOKEAN = std::conditional_t<(dim == 2),
     NEOHOOKEAN_2<T>, // F, VOL, LAMBDA, MU, _padding_
     NEOHOOKEAN_3<T>  // F, VOL, LAMBDA, MU
 >;

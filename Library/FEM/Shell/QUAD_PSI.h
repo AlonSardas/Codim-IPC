@@ -1,10 +1,17 @@
 #pragma once
-// Quadratic Psi(a, b) shell energy for the incremental potential (see QUAD_PSI_CORE.h for the math).
-// When switched on with Set_Quadratic_Psi, it REPLACES the membrane and the bending energies of the
-// shell (INC_POTENTIAL.h skips them); everything else (inertia, gravity, contact, Dirichlet
-// conditions) is unchanged. The rest shape must lie in the x-z plane: the material axes are x and z.
+// Shell energy Psi(z) defined by a Python function, for the incremental potential.
+//
+//   per triangle:  E_t = A * Psi(z),   z = (a_xx, a_xy, a_yy, b_xx, b_xy, b_yy)
+// the first and second fundamental forms in orthonormal reference coordinates (a = I, b = 0 at rest).
+// The forms, and their derivatives dz/dq and d2z/dq2 with respect to the 18 coordinates q of the triangle's
+// patch (the triangle and its three neighbours), come from libshell through SHELL_GEOMETRY.h. The Python
+// function (Set_Psi_Model) gives Psi and its derivatives dPsi/dz, d2Psi/dz2; this file only applies the chain rule
+//     gradient = A J^T dPsi,    Hessian = A [ J^T d2Psi J + sum_k dPsi_k d2 z_k/dq2 ]
+// (then projects each 18 x 18 block to positive semi-definite) and adds the result to the solver.
+// When switched on it REPLACES the membrane and bending energies of the shell (INC_POTENTIAL.h skips them);
+// inertia, gravity, contact and Dirichlet conditions are unchanged. The rest shape must lie in the x-z plane.
 
-#include <FEM/Shell/QUAD_PSI_CORE.h>
+#include <FEM/Shell/SHELL_GEOMETRY.h>
 #include <Math/UTILS.h>
 
 #include <pybind11/numpy.h>
@@ -12,16 +19,22 @@
 
 #include <algorithm>
 #include <array>
-#include <map>
+#include <memory>
+#include <vector>
 
 namespace JGSL {
 
+namespace py = pybind11;
+using PyArr = py::array_t<double, py::array::c_style | py::array::forcecast>;
+
 struct QUAD_PSI_STATE {
     bool on = false;
-    QPSI::Params P;
-    std::vector<std::array<int, 6>> idx;  // patch vertices: 3 own, then the 3 opposite ones
-    std::vector<QPSI::PatchRef> ref;      // per triangle reference data
-    pybind11::function* fn = nullptr;     // Python Psi model (see Set_Psi_Model); null: the quadratic Psi
+    py::function* fn = nullptr;                          // the Python Psi model
+    std::unique_ptr<LibShell::MeshConnectivity> mesh;    // the triangles of the range (global vertex indices)
+    std::vector<Eigen::Matrix2d> P;                      // per triangle: inverse of the reference edge matrix
+    std::vector<double> area;                            // per triangle: reference area
+    std::vector<std::array<int, 6>> idx;                 // patch vertices: 3 own, then 3 opposite (-1: no neighbour)
+    Eigen::MatrixXd pos;                                 // current node positions (buffer for libshell)
 };
 
 inline QUAD_PSI_STATE& QuadPsiState() {
@@ -29,138 +42,93 @@ inline QUAD_PSI_STATE& QuadPsiState() {
     return s;
 }
 
-// X0: rest positions (in the x-z plane), Elem: triangles. Builds the neighbour patches.
-// Only triangles triBegin .. triEnd-1 get the energy (triEnd < 0: up to the last one), so other
-// shells in the scene (e.g. a fixed obstacle) are left alone; they must not share nodes with them.
+// X0: rest positions (in the x-z plane), Elem: triangles. Only triangles triBegin .. triEnd-1 get the energy
+// (triEnd < 0: up to the last one), so other shells in the scene (e.g. an obstacle) are left alone; they must
+// not share nodes with them. Psi: Python callable fn(Z, order) with Z of shape (triangles, 6), one row per
+// triangle of the range, in order; it must return, per unit reference area:
+//   order 0: psi (T,)    order 1: (psi, dpsi (T,6))    order 2: (psi, dpsi, d2psi (T,6,6))
 template <class T, int dim>
-void Build_Patches(MESH_NODE<T, dim>& X0, MESH_ELEM<dim - 1>& Elem, int triBegin, int triEnd)
+void Set_Psi_Model(MESH_NODE<T, dim>& X0, MESH_ELEM<dim - 1>& Elem, py::function fn, int triBegin = 0, int triEnd = -1)
 {
-    static_assert(dim == 3, "quadratic Psi is implemented for 3D shells");
+    static_assert(dim == 3, "the shell Psi is implemented for 3D shells");
     auto& S = QuadPsiState();
-    S.idx.clear();
-    S.ref.clear();
-
-    auto tri = [&](int t) { return std::get<0>(Elem.Get_Unchecked(t)); };
-    auto pos2 = [&](int v) {
-        const VECTOR<T, dim>& x = std::get<0>(X0.Get_Unchecked(v));
-        return Eigen::Vector2d(x[0], x[2]);  // reference coordinates: (x, z)
-    };
+    S.fn = new py::function(fn);  // deliberately never freed (avoids teardown-order crashes)
 
     if (triEnd < 0 || triEnd > (int)Elem.size) triEnd = Elem.size;
     triBegin = std::max(0, triBegin);
+    const int nT = triEnd - triBegin;
 
+    Eigen::MatrixXi F(nT, 3);
+    S.P.assign(nT, Eigen::Matrix2d::Identity());
+    S.area.assign(nT, 0.0);
     double maxY = 0;
-    for (int t = triBegin; t < triEnd; ++t) {
-        auto tv = tri(t);
-        for (int k = 0; k < 3; ++k) maxY = std::max(maxY, std::abs((double)std::get<0>(X0.Get_Unchecked(tv[k]))[1]));
-    }
-    if (maxY > 1e-3) puts("Set_Quadratic_Psi: warning, the rest shape is not flat in the x-z plane");
-
-    // edge -> the triangles sharing it, with the local index of their vertex opposite the edge
-    std::map<std::pair<int, int>, std::vector<std::pair<int, int>>> edgeTris;
-    for (int t = triBegin; t < triEnd; ++t) {
-        auto tv = tri(t);
+    for (int f = 0; f < nT; ++f) {
+        auto tv = std::get<0>(Elem.Get_Unchecked(triBegin + f));
+        Eigen::Vector2d p[3];
         for (int k = 0; k < 3; ++k) {
-            int a = tv[(k + 1) % 3], b = tv[(k + 2) % 3];
-            edgeTris[{std::min(a, b), std::max(a, b)}].push_back({t, k});
+            F(f, k) = tv[k];
+            const VECTOR<T, dim>& x = std::get<0>(X0.Get_Unchecked(tv[k]));
+            p[k] = Eigen::Vector2d(x[0], x[2]);  // reference coordinates: the world (x, z)
+            maxY = std::max(maxY, std::abs((double)x[1]));
         }
+        Eigen::Matrix2d Dm;
+        Dm.col(0) = p[1] - p[0];
+        Dm.col(1) = p[2] - p[0];
+        S.P[f] = Dm.inverse();
+        S.area[f] = 0.5 * std::abs(Dm.determinant());
     }
+    if (maxY > 1e-3) puts("Set_Psi_Model: warning, the rest shape is not flat in the x-z plane");
 
+    S.mesh.reset(new LibShell::MeshConnectivity(F));
+    S.idx.resize(nT);
     int nMissing = 0;
-    for (int t = triBegin; t < triEnd; ++t) {
-        auto tv = tri(t);
-        std::array<int, 6> id = {tv[0], tv[1], tv[2], tv[0], tv[0], tv[0]};
-        Eigen::Vector2d p[3] = {pos2(tv[0]), pos2(tv[1]), pos2(tv[2])};
-        Eigen::Vector2d q[3] = {p[0], p[0], p[0]};
-        bool hasOpp = true;
+    for (int f = 0; f < nT; ++f) {
+        bool missing = false;
         for (int k = 0; k < 3; ++k) {
-            int a = tv[(k + 1) % 3], b = tv[(k + 2) % 3];
-            const auto& lst = edgeTris[{std::min(a, b), std::max(a, b)}];
-            int apex = -1;
-            for (auto& tk : lst)
-                if (tk.first != t) apex = tri(tk.first)[tk.second];
-            if (apex < 0) { hasOpp = false; }
-            else { id[3 + k] = apex; q[k] = pos2(apex); }
+            S.idx[f][k] = S.mesh->faceVertex(f, k);
+            S.idx[f][3 + k] = S.mesh->vertexOppositeFaceEdge(f, k);
+            if (S.idx[f][3 + k] < 0) missing = true;
         }
-        if (!hasOpp) ++nMissing;
-        S.idx.push_back(id);
-        S.ref.push_back(QPSI::make_patch_ref(p, q, hasOpp));
+        if (missing) ++nMissing;
     }
     S.on = true;
-    printf("Shell Psi on: %d triangles (%d .. %d), %d without full neighbours (no bending energy there)\n",
-        triEnd - triBegin, triBegin, triEnd - 1, nMissing);
+    printf("Shell Psi on: %d triangles (%d .. %d), %d with a free edge (libshell: no second-form contribution there)\n",
+        nT, triBegin, triEnd - 1, nMissing);
 }
 
+inline void Unset_Psi_Model() { QuadPsiState().on = false; }
+
+// strains of all triangles of the range at the current positions X
 template <class T, int dim>
-void Set_Quadratic_Psi(MESH_NODE<T, dim>& X0, MESH_ELEM<dim - 1>& Elem,
-    double Cxx, double Czz, double Cxz, double G,
-    double Dxx, double Dzz, double Dxz, double Dtw,
-    int triBegin = 0, int triEnd = -1)
-{
+std::vector<SHELLGEOM::Strains> Eval_Strains(MESH_NODE<T, dim>& X, int order) {
     auto& S = QuadPsiState();
-    S.P.Cxx = Cxx; S.P.Czz = Czz; S.P.Cxz = Cxz; S.P.G = G;
-    S.P.Dxx = Dxx; S.P.Dzz = Dzz; S.P.Dxz = Dxz; S.P.Dtw = Dtw;
-    S.fn = nullptr;
-    Build_Patches<T, dim>(X0, Elem, triBegin, triEnd);
-}
-
-// Psi given by a Python callable: fn(Z, order) with Z an array (triangles, 6) of strain vectors
-// z = (a_xx, a_xz, a_zz, b_xx, b_xz, b_zz), one row per triangle in the range, in order.
-// It must return, per unit reference area:
-//   order 0: psi (T,)    order 1: (psi, dpsi (T,6))    order 2: (psi, dpsi, d2psi (T,6,6))
-template <class T, int dim>
-void Set_Psi_Model(MESH_NODE<T, dim>& X0, MESH_ELEM<dim - 1>& Elem, pybind11::function fn,
-    int triBegin = 0, int triEnd = -1)
-{
-    auto& S = QuadPsiState();
-    S.fn = new pybind11::function(fn);  // deliberately never freed (avoids teardown-order crashes)
-    Build_Patches<T, dim>(X0, Elem, triBegin, triEnd);
-}
-
-inline void Unset_Quadratic_Psi() { QuadPsiState().on = false; }
-
-template <class T, int dim>
-Eigen::Matrix<double, 3, QPSI::NV> Gather_Patch(const std::array<int, 6>& id, MESH_NODE<T, dim>& X) {
-    Eigen::Matrix<double, 3, QPSI::NV> P;
-    for (int k = 0; k < QPSI::NV; ++k) {
-        const VECTOR<T, dim>& x = std::get<0>(X.Get_Unchecked(id[k]));
-        P.col(k) << x[0], x[1], x[2];
+    if (S.pos.rows() != (Eigen::Index)X.size) S.pos.resize(X.size, 3);
+    for (int v = 0; v < (int)X.size; ++v) {
+        const VECTOR<T, dim>& x = std::get<0>(X.Get_Unchecked(v));
+        S.pos.row(v) << x[0], x[1], x[2];
     }
-    return P;
+    std::vector<SHELLGEOM::Strains> out(S.idx.size());
+    for (size_t f = 0; f < out.size(); ++f) out[f] = SHELLGEOM::patch_strains(*S.mesh, S.pos, (int)f, S.P[f], order);
+    return out;
 }
 
-namespace py = pybind11;
-using PyArr = py::array_t<double, py::array::c_style | py::array::forcecast>;
-
-// strain vectors of all triangles -> Python -> result object
-template <class T, int dim>
-py::object Call_Psi_Model(MESH_NODE<T, dim>& X, int order) {
-    auto& S = QuadPsiState();
-    const py::ssize_t nT = (py::ssize_t)S.idx.size();
-    PyArr Z({nT, (py::ssize_t)6});
+// the strain vectors of all triangles -> Python -> result object
+inline py::object Call_Psi_Model(const std::vector<SHELLGEOM::Strains>& strains, int order) {
+    PyArr Z({(py::ssize_t)strains.size(), (py::ssize_t)6});
     auto zb = Z.mutable_unchecked<2>();
-    for (py::ssize_t t = 0; t < nT; ++t) {
-        Eigen::Matrix<double, 6, 1> z = QPSI::patch_strains_value(S.ref[t], Gather_Patch<T, dim>(S.idx[t], X));
-        for (int k = 0; k < 6; ++k) zb(t, k) = z[k];
-    }
-    return (*S.fn)(Z, order);
+    for (size_t t = 0; t < strains.size(); ++t)
+        for (int k = 0; k < 6; ++k) zb((py::ssize_t)t, k) = strains[t].z[k];
+    return (*QuadPsiState().fn)(Z, order);
 }
 
 template <class T, int dim>
 void Compute_QuadPsi_Energy(T h, MESH_NODE<T, dim>& X, T& value) {
     TIMER_FLAG("Compute_QuadPsi_Energy");
     auto& S = QuadPsiState();
-    if (S.fn) {
-        PyArr psi = PyArr::ensure(Call_Psi_Model<T, dim>(X, 0));
-        auto p = psi.unchecked<1>();
-        double sum = 0;
-        for (size_t t = 0; t < S.idx.size(); ++t) sum += S.ref[t].area * p((py::ssize_t)t);
-        value += h * h * sum;
-        return;
-    }
+    PyArr psi = PyArr::ensure(Call_Psi_Model(Eval_Strains<T, dim>(X, 0), 0));
+    auto p = psi.unchecked<1>();
     double sum = 0;
-    for (size_t t = 0; t < S.idx.size(); ++t)
-        sum += QPSI::patch_energy_value(S.P, S.ref[t], Gather_Patch<T, dim>(S.idx[t], X));
+    for (size_t t = 0; t < S.idx.size(); ++t) sum += S.area[t] * p((py::ssize_t)t);
     value += h * h * sum;
 }
 
@@ -168,29 +136,18 @@ template <class T, int dim>
 void Compute_QuadPsi_Gradient(T h, MESH_NODE<T, dim>& X, MESH_NODE_ATTR<T, dim>& nodeAttr) {
     TIMER_FLAG("Compute_QuadPsi_Gradient");
     auto& S = QuadPsiState();
-    if (S.fn) {  // chain rule: grad = A * sum_k dpsi/dz_k * dz_k/dq
-        py::tuple res = Call_Psi_Model<T, dim>(X, 1).template cast<py::tuple>();
-        PyArr dpsi = PyArr::ensure(res[1]);
-        auto dp = dpsi.unchecked<2>();
-        for (size_t t = 0; t < S.idx.size(); ++t) {
-            auto z = QPSI::patch_strains_jet(S.ref[t], Gather_Patch<T, dim>(S.idx[t], X));
-            Eigen::Matrix<double, QPSI::ND, 1> g = Eigen::Matrix<double, QPSI::ND, 1>::Zero();
-            for (int k = 0; k < 6; ++k) g += dp((py::ssize_t)t, k) * z[k].g;
-            g *= S.ref[t].area;
-            int nv = S.ref[t].bend ? QPSI::NV : 3;
-            for (int k = 0; k < nv; ++k) {
-                VECTOR<T, dim>& gn = std::get<FIELDS<MESH_NODE_ATTR<T, dim>>::g>(nodeAttr.Get_Unchecked(S.idx[t][k]));
-                for (int d = 0; d < 3; ++d) gn[d] += h * h * g[3 * k + d];
-            }
-        }
-        return;
-    }
+    auto strains = Eval_Strains<T, dim>(X, 1);
+    py::tuple res = Call_Psi_Model(strains, 1).template cast<py::tuple>();
+    PyArr dpsi = PyArr::ensure(res[1]);
+    auto dp = dpsi.unchecked<2>();
     for (size_t t = 0; t < S.idx.size(); ++t) {
-        QPSI::Jet J = QPSI::patch_energy_jet(S.P, S.ref[t], Gather_Patch<T, dim>(S.idx[t], X));
-        int nv = S.ref[t].bend ? QPSI::NV : 3;
-        for (int k = 0; k < nv; ++k) {
-            VECTOR<T, dim>& g = std::get<FIELDS<MESH_NODE_ATTR<T, dim>>::g>(nodeAttr.Get_Unchecked(S.idx[t][k]));
-            for (int d = 0; d < 3; ++d) g[d] += h * h * J.g[3 * k + d];
+        Eigen::Matrix<double, 6, 1> d;
+        for (int k = 0; k < 6; ++k) d[k] = dp((py::ssize_t)t, k);
+        Eigen::Matrix<double, SHELLGEOM::ND, 1> g = S.area[t] * (strains[t].J.transpose() * d);
+        for (int k = 0; k < 6; ++k) {
+            if (S.idx[t][k] < 0) continue;  // no neighbour
+            VECTOR<T, dim>& gn = std::get<FIELDS<MESH_NODE_ATTR<T, dim>>::g>(nodeAttr.Get_Unchecked(S.idx[t][k]));
+            for (int c = 0; c < 3; ++c) gn[c] += h * h * g[3 * k + c];
         }
     }
 }
@@ -199,38 +156,31 @@ template <class T, int dim>
 void Compute_QuadPsi_Hessian(T h, bool projectSPD, MESH_NODE<T, dim>& X, std::vector<Eigen::Triplet<T>>& triplets) {
     TIMER_FLAG("Compute_QuadPsi_Hessian");
     auto& S = QuadPsiState();
-    PyArr dpsiA, d2psiA;
-    if (S.fn) {  // one Python call for all triangles
-        py::tuple res = Call_Psi_Model<T, dim>(X, 2).template cast<py::tuple>();
-        dpsiA = PyArr::ensure(res[1]);
-        d2psiA = PyArr::ensure(res[2]);
-    }
+    auto strains = Eval_Strains<T, dim>(X, 2);
+    py::tuple res = Call_Psi_Model(strains, 2).template cast<py::tuple>();  // one Python call for all triangles
+    PyArr dpsiA = PyArr::ensure(res[1]), d2psiA = PyArr::ensure(res[2]);
+    auto dp = dpsiA.unchecked<2>();
+    auto d2 = d2psiA.unchecked<3>();
     for (size_t t = 0; t < S.idx.size(); ++t) {
-        Eigen::Matrix<double, QPSI::ND, QPSI::ND> H;
-        if (S.fn) {
-            // chain rule: H = A [ Jz^T psi'' Jz + sum_k psi'_k d2 z_k / dq2 ]
-            auto dp = dpsiA.unchecked<2>();
-            auto d2 = d2psiA.unchecked<3>();
-            auto z = QPSI::patch_strains_jet(S.ref[t], Gather_Patch<T, dim>(S.idx[t], X));
-            Eigen::Matrix<double, 6, QPSI::ND> Jz;
-            Eigen::Matrix<double, 6, 6> P2;
-            H.setZero();
-            for (int k = 0; k < 6; ++k) {
-                Jz.row(k) = z[k].g.transpose();
-                for (int l = 0; l < 6; ++l) P2(k, l) = d2((py::ssize_t)t, k, l);
-                H += dp((py::ssize_t)t, k) * z[k].H;
-            }
-            H += Jz.transpose() * P2 * Jz;
-            H *= h * h * S.ref[t].area;
-        } else {
-            QPSI::Jet J = QPSI::patch_energy_jet(S.P, S.ref[t], Gather_Patch<T, dim>(S.idx[t], X));
-            H = h * h * J.H;
+        const SHELLGEOM::Strains& s = strains[t];
+        Eigen::Matrix<double, SHELLGEOM::ND, SHELLGEOM::ND> H = Eigen::Matrix<double, SHELLGEOM::ND, SHELLGEOM::ND>::Zero();
+        Eigen::Matrix<double, 6, 6> P2;
+        for (int k = 0; k < 6; ++k) {
+            H += dp((py::ssize_t)t, k) * s.H[k];
+            for (int l = 0; l < 6; ++l) P2(k, l) = d2((py::ssize_t)t, k, l);
         }
-        if (projectSPD) makePD<double, QPSI::ND>(H);
-        int nv = S.ref[t].bend ? QPSI::NV : 3;
-        for (int i = 0; i < 3 * nv; ++i)
-            for (int j = 0; j < 3 * nv; ++j)
-                triplets.emplace_back(S.idx[t][i / 3] * dim + i % 3, S.idx[t][j / 3] * dim + j % 3, H(i, j));
+        H += s.J.transpose() * P2 * s.J;
+        H *= h * h * S.area[t];
+        if (projectSPD) makePD<double, SHELLGEOM::ND>(H);
+        for (int i = 0; i < 6; ++i) {
+            if (S.idx[t][i] < 0) continue;
+            for (int j = 0; j < 6; ++j) {
+                if (S.idx[t][j] < 0) continue;
+                for (int a = 0; a < 3; ++a)
+                    for (int b = 0; b < 3; ++b)
+                        triplets.emplace_back(S.idx[t][i] * dim + a, S.idx[t][j] * dim + b, H(3 * i + a, 3 * j + b));
+            }
+        }
     }
 }
 

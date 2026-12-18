@@ -50,12 +50,10 @@ else()
   message("Linear solver: use Eigen (default)")
 endif()
 
-find_package(GLUT REQUIRED)
-
 if(LINEAR_SOLVER STREQUAL "CHOLMOD")
-  set(JGSL_DEPS Kokkos::kokkos cabanacore eigen amgcl libshell TBB::tbb SuiteSparse::SuiteSparse ${GLUT_LIBRARY})
+  set(JGSL_DEPS Kokkos::kokkos cabanacore eigen amgcl libshell TBB::tbb SuiteSparse::SuiteSparse)
 else()
-  set(JGSL_DEPS Kokkos::kokkos cabanacore eigen amgcl libshell ${GLUT_LIBRARY})
+  set(JGSL_DEPS Kokkos::kokkos cabanacore eigen amgcl libshell)
 endif()
 
 target_include_directories(JGSL SYSTEM PUBLIC ${EIGEN3_INCLUDE_DIR} ${Boost_INCLUDE_DIRS})

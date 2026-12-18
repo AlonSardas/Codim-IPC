@@ -11,9 +11,27 @@ set_property(CACHE LINEAR_SOLVER PROPERTY STRINGS "EIGEN" "CHOLMOD")
 
 set(ENABLE_FEM_SHELL ON)
 
+# These time steppers are exported regardless of ENABLE_FEM_SHELL (Export_Time_Stepper is called
+# unconditionally); they are needed by Codim-IPC's own generic Python drivers (FEMSimulationBase.py
+# calls Advance_One_Step_SU) but not by shell+IPC-only use (we use plain implicit Euler). Each is a
+# large, independently-instantiated template, so turning them off noticeably reduces the compile
+# memory and time of Library/EXPORTER.cpp. Turn one back on if you need it.
+option(ENABLE_TIMESTEPPER_SYMPLECTIC "Export the symplectic Euler time stepper" OFF)
+option(ENABLE_TIMESTEPPER_SHAPEUP "Export the Shape-Up time stepper (used by FEMSimulationBase.py)" OFF)
+option(ENABLE_TIMESTEPPER_ADMM "Export the ADMM time stepper" OFF)
+
 add_definitions(-DSTORAGE_ENABLED_OPENMP )
 if (ENABLE_FEM_SHELL)
   add_definitions(-DENABLE_FEM_SHELL)
+endif()
+if (ENABLE_TIMESTEPPER_SYMPLECTIC)
+  add_definitions(-DENABLE_TIMESTEPPER_SYMPLECTIC)
+endif()
+if (ENABLE_TIMESTEPPER_SHAPEUP)
+  add_definitions(-DENABLE_TIMESTEPPER_SHAPEUP)
+endif()
+if (ENABLE_TIMESTEPPER_ADMM)
+  add_definitions(-DENABLE_TIMESTEPPER_ADMM)
 endif()
 
 set(CMAKE_CXX_STANDARD 17)

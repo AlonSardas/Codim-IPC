@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.5 FATAL_ERROR)
 
-if (NOT APPLE)
+# Only force the compiler when this is the top-level project (plain standalone build). Setting
+# CMAKE_C/CXX_COMPILER has no effect once a parent project's project() has already picked a
+# compiler (e.g. when pulled in via FetchContent) -- worse, CMake detects the mismatch mid-
+# configure and wipes the whole cache to restart, silently dropping the parent's cache variables
+# (e.g. pybind11_DIR) along with it.
+if (NOT APPLE AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 set(CMAKE_C_COMPILER /usr/bin/gcc)
 set(CMAKE_CXX_COMPILER /usr/bin/g++)
 endif()
@@ -11,7 +16,13 @@ project(JGSL CXX)
 # EXPORTER_FEM_SHELL.cpp's heavily-templated/inlined code (the difference between fitting under
 # a 10 GB cap and not fitting at all) for no benefit we need, since nobody debugs this at the
 # C++ level. Drop just the -g, keep -O2.
+# CACHE ... FORCE is itself global (unlike include_directories/add_definitions/CMAKE_CXX_FLAGS,
+# which are directory-scoped and don't leak to a parent project), so only do it when this is the
+# top-level build; when embedded (e.g. via FetchContent) the same thing is done further down,
+# scoped to just the JGSL target via target_compile_options.
+if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "-O2 -DNDEBUG" CACHE STRING "" FORCE)
+endif()
 
 set(LINEAR_SOLVER "CHOLMOD" CACHE STRING "Direct linear system solver to use (options: EIGEN, CHOLMOD)")
 set_property(CACHE LINEAR_SOLVER PROPERTY STRINGS "EIGEN" "CHOLMOD")
@@ -43,8 +54,13 @@ endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_FLAGS  "${CMAKE_CXX_FLAGS} -mfma -mbmi2 -mavx2 -fPIC -Wno-unused-variable -Wno-sign-compare -Wno-reorder")
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/build")
-set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/build")
+# CMAKE_CURRENT_BINARY_DIR (not _SOURCE_DIR) so this lands in whatever build tree is actually
+# being built -- for a standalone build that's already .../build (same as before); for an
+# embedding project (e.g. via FetchContent) it's that project's own build tree, not this
+# checkout's source directory. The source-dir version caused a FetchContent-embedded build to
+# silently overwrite this checkout's own build/JGSL*.so, discovered via a literal dry run.
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/CMake)
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/Library)
 
@@ -61,6 +77,11 @@ pybind11_add_module(JGSL Library/EXPORTER.cpp
   Library/EXPORTER_FEM_BASE.cpp
   Library/EXPORTER_FEM_SHELL.cpp
   Library/Math/Distance/EVCTCD/CTCD.cpp)
+if (NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  # embedded build: -g0 (after the default RelWithDebInfo -g) scoped to just this target instead
+  # of the global CACHE FORCE above, so an embedding project's own targets keep their debug info
+  target_compile_options(JGSL PRIVATE -g0)
+endif()
 
 find_package(Eigen3 REQUIRED)
 add_library(eigen INTERFACE IMPORTED)

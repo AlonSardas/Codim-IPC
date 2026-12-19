@@ -78,9 +78,15 @@ pybind11_add_module(JGSL Library/EXPORTER.cpp
   Library/EXPORTER_FEM_SHELL.cpp
   Library/Math/Distance/EVCTCD/CTCD.cpp)
 if (NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-  # embedded build: -g0 (after the default RelWithDebInfo -g) scoped to just this target instead
-  # of the global CACHE FORCE above, so an embedding project's own targets keep their debug info
-  target_compile_options(JGSL PRIVATE -g0)
+  # Embedded build: force -O2 -g0 scoped to just this target, instead of the global CACHE FORCE
+  # above (so an embedding project's own targets keep their own optimization level and debug
+  # info). Do NOT rely on the embedder picking CMAKE_BUILD_TYPE=RelWithDebInfo: a plain
+  # scikit-build-core/pip install defaults to Release (-O3, no -g to begin with), and -O3 needs
+  # MORE compiler memory than the already-tight -O2 budget this was tuned for -- confirmed the
+  # hard way (an uncapped -O3 build of EXPORTER_FEM_SHELL.cpp hit 4+ GB and climbing on a system
+  # already low on memory). GCC takes the last -O/-g flag on the command line, so this overrides
+  # whatever the embedder's build type set, regardless of what it is.
+  target_compile_options(JGSL PRIVATE -O2 -g0)
 endif()
 
 find_package(Eigen3 REQUIRED)

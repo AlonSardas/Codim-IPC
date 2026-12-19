@@ -87,8 +87,10 @@ include(mkl-${MKL_VERSION})
 # If MKL_ROOT is set (e.g. to an existing Intel oneAPI MKL install, such as
 # /opt/intel/oneapi/mkl/latest), use it directly instead of downloading from anaconda.org
 # (whose package download links are not reliably available). MKL_ROOT/include and
-# MKL_ROOT/lib are added to the search hints below regardless of MKL_LINKING.
-set(MKL_ROOT "" CACHE PATH "Path to an existing local MKL install; if set, skip the download")
+# MKL_ROOT/lib are added to the search hints below regardless of MKL_LINKING. Defaults to
+# $MKLROOT, the environment variable Intel's own oneAPI setvars.sh/vars.sh scripts export,
+# so sourcing those is enough on its own, with no -D flag needed.
+set(MKL_ROOT "$ENV{MKLROOT}" CACHE PATH "Path to an existing local MKL install; if set, skip the download")
 
 if(NOT MKL_ROOT)
     if(MKL_LINKING STREQUAL static)

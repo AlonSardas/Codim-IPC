@@ -51,7 +51,8 @@ find_package(pybind11 CONFIG REQUIRED)
 include_directories(Externals/flat_hash_map)
 
 pybind11_add_module(JGSL Library/EXPORTER.cpp
-  Library/EXPORTER_FEM.cpp
+  Library/EXPORTER_FEM_BASE.cpp
+  Library/EXPORTER_FEM_SHELL.cpp
   Library/Math/Distance/EVCTCD/CTCD.cpp)
 
 find_package(Eigen3 REQUIRED)

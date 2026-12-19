@@ -6,6 +6,13 @@ set(CMAKE_CXX_COMPILER /usr/bin/g++)
 endif()
 project(JGSL CXX)
 
+# pybind11's own CMake defaults CMAKE_BUILD_TYPE to RelWithDebInfo, whose standard flags are
+# "-O2 -g -DNDEBUG". The -g (full debug symbols) adds real, measured compiler memory for
+# EXPORTER_FEM_SHELL.cpp's heavily-templated/inlined code (the difference between fitting under
+# a 10 GB cap and not fitting at all) for no benefit we need, since nobody debugs this at the
+# C++ level. Drop just the -g, keep -O2.
+set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "-O2 -DNDEBUG" CACHE STRING "" FORCE)
+
 set(LINEAR_SOLVER "CHOLMOD" CACHE STRING "Direct linear system solver to use (options: EIGEN, CHOLMOD)")
 set_property(CACHE LINEAR_SOLVER PROPERTY STRINGS "EIGEN" "CHOLMOD")
 

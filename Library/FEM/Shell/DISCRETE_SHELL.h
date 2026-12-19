@@ -7,7 +7,6 @@
 
 #include <FEM/Shell/IMPLICIT_EULER.h>
 #include <FEM/Shell/SPLITTING_IE.h>
-#include <FEM/Shell/CUSTOM_SHELL_ENERGY.h>
 
 namespace py = pybind11;
 namespace JGSL {
@@ -1124,13 +1123,12 @@ void Export_Discrete_Shell(py::module& m) {
 
     shell_m.def("Adjust_Material", &Adjust_Material<double, 3>);
 
-    // shell energy Psi(a, b) from a Python callable fn(Z, order); it replaces membrane + bending, see CUSTOM_SHELL_ENERGY.h.
-    // The returned handle is passed into Advance_One_Step_IE_* explicitly (there is no hidden global on/off state);
-    // dropping it (or passing None to Advance_One_Step_IE_*) turns it back off.
-    py::class_<CUSTOM_SHELL_ENERGY_STATE, std::shared_ptr<CUSTOM_SHELL_ENERGY_STATE>>(shell_m, "CustomShellEnergyState");
-    shell_m.def("Set_Custom_Shell_Energy", &Set_Custom_Shell_Energy<double, 3>,
-        py::arg("X0"), py::arg("Elem"), py::arg("fn"),
-        py::arg("tri_begin") = 0, py::arg("tri_end") = -1);
+    // A pluggable per-element shell energy (replaces the built-in membrane + bending when passed to
+    // Advance_One_Step_IE_*; a null/None hook means built-in). Codim-IPC only knows the abstract
+    // interface -- whoever implements it (e.g. ShellSimulation, for a Python-written Psi(a, b) on
+    // top of libshell) registers their own concrete type and factory function in their own module;
+    // this just makes the base type passable between Python and any module that does so.
+    py::class_<CUSTOM_SHELL_ENERGY_HOOK<double, 3>, std::shared_ptr<CUSTOM_SHELL_ENERGY_HOOK<double, 3>>>(shell_m, "CustomShellEnergyHook");
 }
 
 }

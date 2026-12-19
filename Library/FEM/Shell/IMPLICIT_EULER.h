@@ -64,7 +64,7 @@ void Line_Search(
     std::vector<Eigen::Matrix<T, dim, dim - 1>>& tanBasis,
     std::vector<T>& normalForce,
     T& DBCStiff, T& Eprev, T& alpha, T& feasibleAlpha,
-    const std::shared_ptr<CUSTOM_SHELL_ENERGY_STATE>& customShellEnergy)
+    const std::shared_ptr<CUSTOM_SHELL_ENERGY_HOOK<T, dim>>& customShellEnergy)
 {
     // line search
     MESH_NODE<T, dim> Xprev;
@@ -186,7 +186,7 @@ int Advance_One_Step_IE_Discrete_Shell(
     T k_stitch,
     const std::vector<int>& particle,
     const std::string& outputFolder,
-    const std::shared_ptr<CUSTOM_SHELL_ENERGY_STATE>& customShellEnergy = nullptr)
+    const std::shared_ptr<CUSTOM_SHELL_ENERGY_HOOK<T, dim>>& customShellEnergy = nullptr)
 {
     Eigen::setNbThreads(1);
     TIMER_FLAG("implicitEuler");

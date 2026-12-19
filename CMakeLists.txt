@@ -91,7 +91,6 @@ endif()
 
 find_package(Eigen3 REQUIRED)
 add_library(eigen INTERFACE IMPORTED)
-include(libshell)
 
 find_package(Boost REQUIRED)
 
@@ -105,9 +104,9 @@ else()
 endif()
 
 if(LINEAR_SOLVER STREQUAL "CHOLMOD")
-  set(JGSL_DEPS Kokkos::kokkos cabanacore eigen amgcl libshell TBB::tbb SuiteSparse::SuiteSparse)
+  set(JGSL_DEPS Kokkos::kokkos cabanacore eigen amgcl TBB::tbb SuiteSparse::SuiteSparse)
 else()
-  set(JGSL_DEPS Kokkos::kokkos cabanacore eigen amgcl libshell)
+  set(JGSL_DEPS Kokkos::kokkos cabanacore eigen amgcl)
 endif()
 
 target_include_directories(JGSL SYSTEM PUBLIC ${EIGEN3_INCLUDE_DIR} ${Boost_INCLUDE_DIRS})

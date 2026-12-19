@@ -3,7 +3,7 @@
 #include <FEM/Shell/UTILS.h>
 #include <FEM/Shell/MEMBRANE.h>
 #include <FEM/Shell/BENDING.h>
-#include <FEM/Shell/CUSTOM_SHELL_ENERGY.h>
+#include <FEM/Shell/CUSTOM_SHELL_ENERGY_HOOK.h>
 #include <FEM/Shell/INEXT.h>
 #include <FEM/Shell/ANISO_INEXT.h>
 #include <FEM/Shell/Rod/ROD_STRETCHING.h>
@@ -47,7 +47,7 @@ bool Compute_IncPotential(
     const std::vector<T>& stitchRatio,
     T k_stitch,
     T& value,
-    const std::shared_ptr<CUSTOM_SHELL_ENERGY_STATE>& customShellEnergy = nullptr)
+    const std::shared_ptr<CUSTOM_SHELL_ENERGY_HOOK<T, dim>>& customShellEnergy = nullptr)
 {
     TIMER_FLAG("Compute_IncPotential");
     value = 0;
@@ -91,7 +91,7 @@ bool Compute_IncPotential(
         }
         else if (customShellEnergy) {
             // quadratic Psi(a, b) replaces both the membrane and the bending energy
-            Compute_CustomShellEnergy_Energy(*customShellEnergy, staticSolve ? 1.0 : h, X, value);
+            customShellEnergy->Compute_Energy(staticSolve ? 1.0 : h, X, value);
         }
         else {
             Compute_Membrane_Energy(Elem, staticSolve ? 1.0 : h, DBCb, X, nodeAttr, elemAttr, elasticityAttr, value);
@@ -190,7 +190,7 @@ void Compute_IncPotential_Gradient(
     const std::vector<VECTOR<int, 3>>& stitchInfo,
     const std::vector<T>& stitchRatio,
     T k_stitch,
-    const std::shared_ptr<CUSTOM_SHELL_ENERGY_STATE>& customShellEnergy = nullptr)
+    const std::shared_ptr<CUSTOM_SHELL_ENERGY_HOOK<T, dim>>& customShellEnergy = nullptr)
 {
     TIMER_FLAG("Compute_IncPotential_Gradient");
     nodeAttr.template Fill<FIELDS<MESH_NODE_ATTR<T, dim>>::g>(VECTOR<T, dim>(0));
@@ -222,7 +222,7 @@ void Compute_IncPotential_Gradient(
             Compute_Fiber_Gradient(Elem, staticSolve ? 1.0 : h, fiberStiffMult, fiberLimit, DBCb, X, nodeAttr, elemAttr, elasticityAttr);
         }
         else if (customShellEnergy) {
-            Compute_CustomShellEnergy_Gradient(*customShellEnergy, staticSolve ? 1.0 : h, X, nodeAttr);
+            customShellEnergy->Compute_Gradient(staticSolve ? 1.0 : h, X, nodeAttr);
         }
         else {
             Compute_Membrane_Gradient(Elem, staticSolve ? 1.0 : h, DBCb, X, nodeAttr, elemAttr, elasticityAttr);
@@ -327,7 +327,7 @@ void Compute_IncPotential_Hessian(
     T k_stitch,
     bool projectSPD,
     CSR_MATRIX<T>& sysMtr,
-    const std::shared_ptr<CUSTOM_SHELL_ENERGY_STATE>& customShellEnergy = nullptr)
+    const std::shared_ptr<CUSTOM_SHELL_ENERGY_HOOK<T, dim>>& customShellEnergy = nullptr)
 {
     std::vector<Eigen::Triplet<T>> triplets;
 
@@ -353,7 +353,7 @@ void Compute_IncPotential_Hessian(
             Compute_Fiber_Hessian(Elem, staticSolve ? 1.0 : h, projectSPD, fiberStiffMult, fiberLimit, DBCb, X, nodeAttr, elemAttr, elasticityAttr, triplets);
         }
         else if (customShellEnergy) {
-            Compute_CustomShellEnergy_Hessian(*customShellEnergy, staticSolve ? 1.0 : h, projectSPD, X, triplets);
+            customShellEnergy->Compute_Hessian(staticSolve ? 1.0 : h, projectSPD, X, triplets);
         }
         else {
             Compute_Membrane_Hessian(Elem, staticSolve ? 1.0 : h, projectSPD, DBCb, X, nodeAttr, elemAttr, elasticityAttr, triplets);

@@ -2387,7 +2387,7 @@ void Compute_Min_Dist2(MESH_NODE<T, dim>& X,
     minDist2 -= thickness * thickness;
 }
 
-bool segTriIntersect(const Eigen::RowVector3d& ve0, const Eigen::RowVector3d& ve1,
+inline bool segTriIntersect(const Eigen::RowVector3d& ve0, const Eigen::RowVector3d& ve1,
     const Eigen::RowVector3d& vt0, const Eigen::RowVector3d& vt1, const Eigen::RowVector3d& vt2)
 {
     Eigen::Matrix3d coefMtr;

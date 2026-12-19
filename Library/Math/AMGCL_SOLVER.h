@@ -42,7 +42,7 @@ template <> struct is_move_constructible<boost::property_tree::ptree> : std::tru
 #define check_init double min_delta = 1e30; size_t nrows, ncols; std::tie(nrows, ncols) = A.Size();
 #define check_optimum if(delta < min_delta && resid <= 1e-5) { min_delta = delta; prm = prm_tmp; }
 
-namespace amgcl { profiler<> prof; }
+namespace amgcl { inline profiler<> prof; }
 
 namespace JGSL {
     using amgcl::prof;

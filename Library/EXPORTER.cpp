@@ -1,7 +1,7 @@
 #include <Eigen/Eigen>
 #include <Math/VECTOR.h>
+#include <Math/CSR_MATRIX.h>
 #include <Physics/CONSTITUTIVE_MODEL.h>
-#include <FEM/FEM_EXPORTER.h>
 #include <Utils/STDCONTAINER.h>
 #include <Utils/MESHIO.h>
 #include <Utils/RANDOM.h>
@@ -14,6 +14,11 @@
 namespace py = pybind11;
 namespace JGSL {
 
+// Defined in EXPORTER_FEM.cpp (a separate translation unit, purely to keep compiler memory
+// down; see that file's top comment).
+void Export_Storage_TU(py::module& m);
+void Export_FEM_TU(py::module& m);
+
 PYBIND11_MODULE(JGSL, m) {
     m.def("Kokkos_Initialize", &Kokkos_Initialize);
     m.def("Kokkos_Finalize", &Kokkos_Finalize);
@@ -25,12 +30,12 @@ PYBIND11_MODULE(JGSL, m) {
     Export_Constitutive_Model<double, 2>(m);
     Export_Constitutive_Model<double, 3>(m);
     py::module storage_m = m.def_submodule("Storage", "A submodule of JGSL for Storage");
-    Export_Storage<Kokkos::Serial, Kokkos::HostSpace, 4>(storage_m);
+    Export_Storage_TU(storage_m);
     py::module storage_2_m = m.def_submodule("Storage2", "The newer version of Storage");
     Export_Storage_2(storage_2_m);
     Export_Profiler(m);
     py::module FEM_m = m.def_submodule("FEM", "A submodule of JGSL for FEM utils");
-    Export_FEM(FEM_m);
+    Export_FEM_TU(FEM_m);
     Export_SPARSE_MATRIX(m);
     PARAMETER::Export(m);
 }

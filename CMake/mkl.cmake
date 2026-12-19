@@ -84,21 +84,29 @@ include(mkl-${MKL_VERSION})
 # On Windows, `mkl-devel` contains the .lib files (needed at link time),
 # while `mkl` contains the .dll files (needed at run time). On macOS/Linux,
 # `mkl-devel` is empty, and only `mkl` is needed for the .so/.dylib
-if(MKL_LINKING STREQUAL static)
-    set(MKL_REMOTES mkl-include mkl-static)
-else()
-    set(MKL_REMOTES mkl-include mkl mkl-devel)
-endif()
+# If MKL_ROOT is set (e.g. to an existing Intel oneAPI MKL install, such as
+# /opt/intel/oneapi/mkl/latest), use it directly instead of downloading from anaconda.org
+# (whose package download links are not reliably available). MKL_ROOT/include and
+# MKL_ROOT/lib are added to the search hints below regardless of MKL_LINKING.
+set(MKL_ROOT "" CACHE PATH "Path to an existing local MKL install; if set, skip the download")
 
-include(FetchContent)
-foreach(name IN ITEMS ${MKL_REMOTES})
-    FetchContent_Declare(
-        ${name}
-        URL https://anaconda.org/intel/${name}/${MKL_VERSION}/download/${MKL_PLATFORM}/${${name}-${MKL_PLATFORM}-file}
-        URL_MD5 ${${name}-${MKL_PLATFORM}-md5}
-    )
-    FetchContent_MakeAvailable(${name})
-endforeach()
+if(NOT MKL_ROOT)
+    if(MKL_LINKING STREQUAL static)
+        set(MKL_REMOTES mkl-include mkl-static)
+    else()
+        set(MKL_REMOTES mkl-include mkl mkl-devel)
+    endif()
+
+    include(FetchContent)
+    foreach(name IN ITEMS ${MKL_REMOTES})
+        FetchContent_Declare(
+            ${name}
+            URL https://anaconda.org/intel/${name}/${MKL_VERSION}/download/${MKL_PLATFORM}/${${name}-${MKL_PLATFORM}-file}
+            URL_MD5 ${${name}-${MKL_PLATFORM}-md5}
+        )
+        FetchContent_MakeAvailable(${name})
+    endforeach()
+endif()
 
 ################################################################################
 
@@ -124,6 +132,9 @@ else()
         "${mkl_SOURCE_DIR}/Library/bin"
         "${mkl-devel_SOURCE_DIR}/Library/lib"
     )
+endif()
+if(MKL_ROOT)
+    list(APPEND MKL_LIB_HINTS "${MKL_ROOT}/lib")
 endif()
 
 # Note: Since CMake 3.17, find_library accepts a REQUIRED arg that stops processing
@@ -256,6 +267,7 @@ find_path(MKL_INCLUDE_DIR
     HINTS
         ${mkl-include_SOURCE_DIR}/include
         ${mkl-include_SOURCE_DIR}/Library/include
+        ${MKL_ROOT}/include
     NO_DEFAULT_PATH
 )
 mkl_assert_is_found(MKL_INCLUDE_DIR)

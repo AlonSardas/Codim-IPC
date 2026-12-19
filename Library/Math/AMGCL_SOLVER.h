@@ -47,7 +47,7 @@ namespace amgcl { inline profiler<> prof; }
 namespace JGSL {
     using amgcl::prof;
 
-boost::property_tree::ptree Default_Params(){
+inline boost::property_tree::ptree Default_Params(){
     boost::property_tree::ptree prm;
     prm.put("precond.class", "amg");
     prm.put("precond.coarsening.type", "smoothed_aggregation");
@@ -195,7 +195,7 @@ void Export_AMGCL_Impl(py::module& m) {
             return params;});
 }
 
-void Export_AMGCL(py::module& m) {
+inline void Export_AMGCL(py::module& m) {
     py::class_<boost::property_tree::ptree>(m, "BOOST_PTREE")
         .def(py::init<>())
         .def("__repr__",

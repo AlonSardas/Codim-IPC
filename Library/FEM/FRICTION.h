@@ -112,7 +112,7 @@ void Compute_Friction_Basis(MESH_NODE<T, dim>& X,
     }
 }
 
-int getCompI(const std::vector<int>& compNodeRange, int vI)
+inline int getCompI(const std::vector<int>& compNodeRange, int vI)
 {
     for (int compI = 0; compI < compNodeRange.size(); ++compI) {
         if (vI < compNodeRange[compI]) {

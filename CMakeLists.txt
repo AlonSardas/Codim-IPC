@@ -112,3 +112,12 @@ endif()
 
 target_include_directories(JGSL SYSTEM PUBLIC ${EIGEN3_INCLUDE_DIR} ${Boost_INCLUDE_DIRS})
 target_link_libraries(JGSL PUBLIC ${JGSL_DEPS})
+
+if(LINEAR_SOLVER STREQUAL "CHOLMOD" AND MKL_LINKING STREQUAL "dynamic" AND MKL_ROOT)
+  # A plain build keeps working by accident: CMake auto-embeds the build-tree RPATH (which
+  # includes MKL_ROOT/lib, used at link time) into a just-built target by default. `cmake
+  # --install` (what `pip install`/scikit-build-core runs to assemble a wheel) does NOT keep
+  # that -- it clears RPATH unless INSTALL_RPATH is set, which broke `import JGSL` with
+  # "libmkl_intel_lp64.so.3: cannot open shared object file" the first time this was packaged.
+  set_target_properties(JGSL PROPERTIES INSTALL_RPATH "${MKL_ROOT}/lib")
+endif()

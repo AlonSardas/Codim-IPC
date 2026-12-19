@@ -11,6 +11,11 @@
 #include <FEM/DEFORMATION_GRADIENT.h>
 #include <FEM/ELEM_TO_NODE.h>
 #include <FEM/BOUNDARY_CONDITION.h>
+// FEM/TimeStepper/IMPLICIT_EULER.h (pulled in by TIME_STEPPER.h below) calls Compute_DBC_Energy;
+// in the old combined EXPORTER_FEM.cpp this came transitively via Physics/CONSTITUTIVE_MODEL.h
+// (included by EXPORTER.cpp, a different, separate translation unit now), so it needs its own
+// explicit include here.
+#include <FEM/Shell/DIRICHLET.h>
 #include <FEM/TimeStepper/TIME_STEPPER.h>
 
 namespace py = pybind11;

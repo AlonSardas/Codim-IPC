@@ -4,6 +4,15 @@
 // single file's peak compile memory lower. No functionality moves or changes.
 #include <Eigen/Eigen>
 #include <Math/VECTOR.h>
+#include <Math/CSR_MATRIX.h>
+#include <Utils/MESHIO.h>
+#include <FEM/BOUNDARY_CONDITION.h>
+#include <FEM/IPC.h>
+#include <Physics/NEOHOOKEAN.h>
+#include <FEM/FRICTION.h>
+#include <Math/DIRECT_SOLVER.h>
+#include <FEM/DEFORMATION_GRADIENT.h>
+#include <FEM/ELEM_TO_NODE.h>
 #include <pybind11/pybind11.h>
 #ifdef ENABLE_FEM_SHELL
 #include <FEM/SHELL.h>

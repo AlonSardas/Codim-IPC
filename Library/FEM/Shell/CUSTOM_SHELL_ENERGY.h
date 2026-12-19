@@ -4,7 +4,8 @@
 // the reference mesh X0 (a = I there, b = the second form of X0). The rest state is whatever Psi says, so X0 itself
 // is strained unless Psi's rest forms are I and b(X0).
 // z, dz/dq, d2z/dq2 come from SHELL_GEOMETRY.h; Python gives dPsi/dz and d2Psi/dz2.
-// While on, it replaces the built-in membrane and bending energies.
+// The caller holds the returned state and passes it explicitly into Compute_IncPotential* (replaces both the
+// built-in membrane and bending energies there); passing a null state means this energy is off.
 
 #include <FEM/DATA_TYPE.h>
 #include <FEM/Shell/SHELL_GEOMETRY.h>
@@ -25,7 +26,6 @@ namespace py = pybind11;
 using PyArr = py::array_t<double, py::array::c_style | py::array::forcecast>;
 
 struct CUSTOM_SHELL_ENERGY_STATE {
-    bool on = false;
     py::function* fn = nullptr;                          // the Python Psi model
     std::unique_ptr<LibShell::MeshConnectivity> mesh;    // the triangles of the range (global vertex indices)
     std::vector<Eigen::Matrix2d> P;                      // per triangle: inverse of the reference edge matrix
@@ -34,21 +34,19 @@ struct CUSTOM_SHELL_ENERGY_STATE {
     Eigen::MatrixXd pos;                                 // current node positions (buffer for libshell)
 };
 
-inline CUSTOM_SHELL_ENERGY_STATE& CustomShellEnergyState() {
-    static CUSTOM_SHELL_ENERGY_STATE s;
-    return s;
-}
-
 // X0: reference mesh (any surface; it only fixes the coordinates and areas), Elem: triangles. Only triangles triBegin .. triEnd-1 get the energy
 // (triEnd < 0: up to the last one), so other shells in the scene (e.g. an obstacle) are left alone; they must
 // not share nodes with them. Psi: Python callable fn(Z, order) with Z of shape (triangles, 6), one row per
 // triangle of the range, in order; it must return, per unit reference area:
 //   order 0: psi (T,)    order 1: (psi, dpsi (T,6))    order 2: (psi, dpsi, d2psi (T,6,6))
+// Returns the state object: the caller (the Python driver) holds it and passes it into every
+// Advance_One_Step_* call that should use it, instead of it living in hidden global state.
 template <class T, int dim>
-void Set_Custom_Shell_Energy(MESH_NODE<T, dim>& X0, MESH_ELEM<dim - 1>& Elem, py::function fn, int triBegin = 0, int triEnd = -1)
+std::shared_ptr<CUSTOM_SHELL_ENERGY_STATE> Set_Custom_Shell_Energy(MESH_NODE<T, dim>& X0, MESH_ELEM<dim - 1>& Elem, py::function fn, int triBegin = 0, int triEnd = -1)
 {
     static_assert(dim == 3, "the shell Psi is implemented for 3D shells");
-    auto& S = CustomShellEnergyState();
+    auto Sp = std::make_shared<CUSTOM_SHELL_ENERGY_STATE>();
+    auto& S = *Sp;
     S.fn = new py::function(fn);  // deliberately never freed (avoids teardown-order crashes)
 
     if (triEnd < 0 || triEnd > (int)Elem.size) triEnd = Elem.size;
@@ -91,17 +89,14 @@ void Set_Custom_Shell_Energy(MESH_NODE<T, dim>& X0, MESH_ELEM<dim - 1>& Elem, py
         }
         if (missing) ++nMissing;
     }
-    S.on = true;
     printf("Custom shell energy on: %d triangles (%d .. %d), %d with a free edge (libshell: no second-form contribution there)\n",
         nT, triBegin, triEnd - 1, nMissing);
+    return Sp;
 }
-
-inline void Unset_Custom_Shell_Energy() { CustomShellEnergyState().on = false; }
 
 // strains of all triangles of the range at the current positions X
 template <class T, int dim>
-std::vector<SHELLGEOM::Strains> Eval_Strains(MESH_NODE<T, dim>& X, int order) {
-    auto& S = CustomShellEnergyState();
+std::vector<SHELLGEOM::Strains> Eval_Strains(CUSTOM_SHELL_ENERGY_STATE& S, MESH_NODE<T, dim>& X, int order) {
     if (S.pos.rows() != (Eigen::Index)X.size) S.pos.resize(X.size, 3);
     for (int v = 0; v < (int)X.size; ++v) {
         const VECTOR<T, dim>& x = std::get<0>(X.Get_Unchecked(v));
@@ -113,19 +108,18 @@ std::vector<SHELLGEOM::Strains> Eval_Strains(MESH_NODE<T, dim>& X, int order) {
 }
 
 // the strain vectors of all triangles -> Python -> result object
-inline py::object Call_Energy_Function(const std::vector<SHELLGEOM::Strains>& strains, int order) {
+inline py::object Call_Energy_Function(CUSTOM_SHELL_ENERGY_STATE& S, const std::vector<SHELLGEOM::Strains>& strains, int order) {
     PyArr Z({(py::ssize_t)strains.size(), (py::ssize_t)6});
     auto zb = Z.mutable_unchecked<2>();
     for (size_t t = 0; t < strains.size(); ++t)
         for (int k = 0; k < 6; ++k) zb((py::ssize_t)t, k) = strains[t].z[k];
-    return (*CustomShellEnergyState().fn)(Z, order);
+    return (*S.fn)(Z, order);
 }
 
 template <class T, int dim>
-void Compute_CustomShellEnergy_Energy(T h, MESH_NODE<T, dim>& X, T& value) {
+void Compute_CustomShellEnergy_Energy(CUSTOM_SHELL_ENERGY_STATE& S, T h, MESH_NODE<T, dim>& X, T& value) {
     TIMER_FLAG("Compute_CustomShellEnergy_Energy");
-    auto& S = CustomShellEnergyState();
-    PyArr psi = PyArr::ensure(Call_Energy_Function(Eval_Strains<T, dim>(X, 0), 0));
+    PyArr psi = PyArr::ensure(Call_Energy_Function(S, Eval_Strains<T, dim>(S, X, 0), 0));
     auto p = psi.unchecked<1>();
     double sum = 0;
     for (size_t t = 0; t < S.idx.size(); ++t) sum += S.area[t] * p((py::ssize_t)t);
@@ -133,11 +127,10 @@ void Compute_CustomShellEnergy_Energy(T h, MESH_NODE<T, dim>& X, T& value) {
 }
 
 template <class T, int dim>
-void Compute_CustomShellEnergy_Gradient(T h, MESH_NODE<T, dim>& X, MESH_NODE_ATTR<T, dim>& nodeAttr) {
+void Compute_CustomShellEnergy_Gradient(CUSTOM_SHELL_ENERGY_STATE& S, T h, MESH_NODE<T, dim>& X, MESH_NODE_ATTR<T, dim>& nodeAttr) {
     TIMER_FLAG("Compute_CustomShellEnergy_Gradient");
-    auto& S = CustomShellEnergyState();
-    auto strains = Eval_Strains<T, dim>(X, 1);
-    py::tuple res = Call_Energy_Function(strains, 1).template cast<py::tuple>();
+    auto strains = Eval_Strains<T, dim>(S, X, 1);
+    py::tuple res = Call_Energy_Function(S, strains, 1).template cast<py::tuple>();
     PyArr dpsi = PyArr::ensure(res[1]);
     auto dp = dpsi.unchecked<2>();
     for (size_t t = 0; t < S.idx.size(); ++t) {
@@ -153,11 +146,10 @@ void Compute_CustomShellEnergy_Gradient(T h, MESH_NODE<T, dim>& X, MESH_NODE_ATT
 }
 
 template <class T, int dim>
-void Compute_CustomShellEnergy_Hessian(T h, bool projectSPD, MESH_NODE<T, dim>& X, std::vector<Eigen::Triplet<T>>& triplets) {
+void Compute_CustomShellEnergy_Hessian(CUSTOM_SHELL_ENERGY_STATE& S, T h, bool projectSPD, MESH_NODE<T, dim>& X, std::vector<Eigen::Triplet<T>>& triplets) {
     TIMER_FLAG("Compute_CustomShellEnergy_Hessian");
-    auto& S = CustomShellEnergyState();
-    auto strains = Eval_Strains<T, dim>(X, 2);
-    py::tuple res = Call_Energy_Function(strains, 2).template cast<py::tuple>();  // one Python call for all triangles
+    auto strains = Eval_Strains<T, dim>(S, X, 2);
+    py::tuple res = Call_Energy_Function(S, strains, 2).template cast<py::tuple>();  // one Python call for all triangles
     PyArr dpsiA = PyArr::ensure(res[1]), d2psiA = PyArr::ensure(res[2]);
     auto dp = dpsiA.unchecked<2>();
     auto d2 = d2psiA.unchecked<3>();

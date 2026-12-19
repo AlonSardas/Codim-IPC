@@ -46,7 +46,8 @@ bool Compute_IncPotential(
     const std::vector<VECTOR<int, 3>>& stitchInfo,
     const std::vector<T>& stitchRatio,
     T k_stitch,
-    T& value)
+    T& value,
+    const std::shared_ptr<CUSTOM_SHELL_ENERGY_STATE>& customShellEnergy = nullptr)
 {
     TIMER_FLAG("Compute_IncPotential");
     value = 0;
@@ -88,14 +89,14 @@ bool Compute_IncPotential(
                 return false;
             }
         }
-        else if (CustomShellEnergyState().on) {
+        else if (customShellEnergy) {
             // quadratic Psi(a, b) replaces both the membrane and the bending energy
-            Compute_CustomShellEnergy_Energy(staticSolve ? 1.0 : h, X, value);
+            Compute_CustomShellEnergy_Energy(*customShellEnergy, staticSolve ? 1.0 : h, X, value);
         }
         else {
             Compute_Membrane_Energy(Elem, staticSolve ? 1.0 : h, DBCb, X, nodeAttr, elemAttr, elasticityAttr, value);
         }
-        if (bendingStiffMult && !CustomShellEnergyState().on) {
+        if (bendingStiffMult && !customShellEnergy) {
             Compute_Bending_Energy<T, dim, KL>(Elem, staticSolve ? 1.0 : h, edge2tri, edgeStencil, edgeInfo, thickness, bendingStiffMult, DBCb, X, nodeAttr, elemAttr, elasticityAttr, value);
         }
         
@@ -188,7 +189,8 @@ void Compute_IncPotential_Gradient(
     const std::vector<VECTOR<T, 3>>& rodHingeInfo,
     const std::vector<VECTOR<int, 3>>& stitchInfo,
     const std::vector<T>& stitchRatio,
-    T k_stitch)
+    T k_stitch,
+    const std::shared_ptr<CUSTOM_SHELL_ENERGY_STATE>& customShellEnergy = nullptr)
 {
     TIMER_FLAG("Compute_IncPotential_Gradient");
     nodeAttr.template Fill<FIELDS<MESH_NODE_ATTR<T, dim>>::g>(VECTOR<T, dim>(0));
@@ -219,8 +221,8 @@ void Compute_IncPotential_Gradient(
         if (fiberStiffMult[0] > 0 || fiberStiffMult[1] > 0) {
             Compute_Fiber_Gradient(Elem, staticSolve ? 1.0 : h, fiberStiffMult, fiberLimit, DBCb, X, nodeAttr, elemAttr, elasticityAttr);
         }
-        else if (CustomShellEnergyState().on) {
-            Compute_CustomShellEnergy_Gradient(staticSolve ? 1.0 : h, X, nodeAttr);
+        else if (customShellEnergy) {
+            Compute_CustomShellEnergy_Gradient(*customShellEnergy, staticSolve ? 1.0 : h, X, nodeAttr);
         }
         else {
             Compute_Membrane_Gradient(Elem, staticSolve ? 1.0 : h, DBCb, X, nodeAttr, elemAttr, elasticityAttr);
@@ -228,7 +230,7 @@ void Compute_IncPotential_Gradient(
         if (kappa_s[0] > 0) {
             Compute_Inextensibility_Gradient(Elem, staticSolve ? 1.0 : h, s, sHat, kappa_s, DBCb, X, nodeAttr, elemAttr, elasticityAttr);
         }
-        if (bendingStiffMult && !CustomShellEnergyState().on) {
+        if (bendingStiffMult && !customShellEnergy) {
             Compute_Bending_Gradient<T, dim, KL>(Elem, staticSolve ? 1.0 : h, edge2tri, edgeStencil, edgeInfo, thickness, bendingStiffMult, DBCb, X, nodeAttr, elemAttr, elasticityAttr);
         }
 
@@ -324,7 +326,8 @@ void Compute_IncPotential_Hessian(
     const std::vector<T>& stitchRatio,
     T k_stitch,
     bool projectSPD,
-    CSR_MATRIX<T>& sysMtr)
+    CSR_MATRIX<T>& sysMtr,
+    const std::shared_ptr<CUSTOM_SHELL_ENERGY_STATE>& customShellEnergy = nullptr)
 {
     std::vector<Eigen::Triplet<T>> triplets;
 
@@ -349,8 +352,8 @@ void Compute_IncPotential_Hessian(
         if (fiberStiffMult[0] > 0 || fiberStiffMult[1] > 0) {
             Compute_Fiber_Hessian(Elem, staticSolve ? 1.0 : h, projectSPD, fiberStiffMult, fiberLimit, DBCb, X, nodeAttr, elemAttr, elasticityAttr, triplets);
         }
-        else if (CustomShellEnergyState().on) {
-            Compute_CustomShellEnergy_Hessian(staticSolve ? 1.0 : h, projectSPD, X, triplets);
+        else if (customShellEnergy) {
+            Compute_CustomShellEnergy_Hessian(*customShellEnergy, staticSolve ? 1.0 : h, projectSPD, X, triplets);
         }
         else {
             Compute_Membrane_Hessian(Elem, staticSolve ? 1.0 : h, projectSPD, DBCb, X, nodeAttr, elemAttr, elasticityAttr, triplets);
@@ -358,7 +361,7 @@ void Compute_IncPotential_Hessian(
         if (kappa_s[0] > 0) {
             Compute_Inextensibility_Hessian(Elem, staticSolve ? 1.0 : h, projectSPD, s, sHat, kappa_s, DBCb, X, nodeAttr, elemAttr, elasticityAttr, triplets);
         }
-        if (bendingStiffMult && !CustomShellEnergyState().on) {
+        if (bendingStiffMult && !customShellEnergy) {
             Compute_Bending_Hessian<T, dim, KL>(Elem, staticSolve ? 1.0 : h, projectSPD, edge2tri, edgeStencil, edgeInfo, thickness, bendingStiffMult, DBCb, X, nodeAttr, elemAttr, elasticityAttr, triplets);
         }
         

@@ -54,6 +54,7 @@ class FEMDiscreteShellBase(SimulationBase):
         self.MDBC_tmin = -1
         self.MDBC_period = 1e10
         self.MDBC_periodCounter = 1
+        self.customShellEnergy = None  # handle from FEM.DiscreteShell.Set_Custom_Shell_Energy, or None
 
         # 100% cotton, 100% wool, 95% wool 5% lycra, 100% polyester (PES), paper
         self.cloth_density_iso = [472.641509, 413.380282, 543.292683, 653.174603, 800]
@@ -327,7 +328,7 @@ class FEMDiscreteShellBase(SimulationBase):
                     self.X, self.nodeAttr, self.massMatrix, self.elemAttr, self.elasticity, \
                     self.tet, self.tetAttr, self.tetElasticity, self.rod, self.rodInfo, \
                     self.rodHinge, self.rodHingeInfo, self.stitchInfo, self.stitchRatio, self.k_stitch,\
-                    self.discrete_particle, self.output_folder)
+                    self.discrete_particle, self.output_folder, self.customShellEnergy)
         else:
             if self.flow:
                 self.PNIterCount = self.PNIterCount + FEM.DiscreteShell.Advance_One_Step_IE_Flow(self.Elem, self.segs, self.DBC, \
@@ -338,7 +339,7 @@ class FEMDiscreteShellBase(SimulationBase):
                         self.X, self.nodeAttr, self.massMatrix, self.elemAttr, self.elasticity, \
                         self.tet, self.tetAttr, self.tetElasticity, self.rod, self.rodInfo, \
                         self.rodHinge, self.rodHingeInfo, self.stitchInfo, self.stitchRatio, self.k_stitch,\
-                        self.discrete_particle, self.output_folder)
+                        self.discrete_particle, self.output_folder, self.customShellEnergy)
             else:
                 if self.split:
                     self.PNIterCount = self.PNIterCount + FEM.DiscreteShell.Advance_One_Step_SIE_Hinge(self.Elem, self.segs, self.DBC, \
@@ -358,7 +359,7 @@ class FEMDiscreteShellBase(SimulationBase):
                         self.X, self.nodeAttr, self.massMatrix, self.elemAttr, self.elasticity, \
                         self.tet, self.tetAttr, self.tetElasticity, self.rod, self.rodInfo, \
                         self.rodHinge, self.rodHingeInfo, self.stitchInfo, self.stitchRatio, self.k_stitch,\
-                        self.discrete_particle, self.output_folder)
+                        self.discrete_particle, self.output_folder, self.customShellEnergy)
         self.t += dt
         print("Total PN iteration count: ", self.PNIterCount, "\n")
         # self.load_velocity('/Users/minchen/Desktop/JGSL/Projects/FEMShell/output/shrink/', 1, dt)

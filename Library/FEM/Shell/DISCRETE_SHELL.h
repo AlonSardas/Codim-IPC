@@ -1105,6 +1105,7 @@ void Export_Discrete_Shell(py::module& m) {
     shell_m.def("Initialize_OIPC_VM", &Initialize_OIPC_VecM<double>);
     // shell_m.def("Init_Dirichlet", &Init_Dirichlet_Shell<double, 3>);
     // shell_m.def("Initialize_Displacement", &Initialize_Displacement<double, 3>);
+    // customShellEnergy: the handle Set_Custom_Shell_Energy returned, or None to use the built-in membrane + bending
     shell_m.def("Advance_One_Step_IE", &Advance_One_Step_IE_Discrete_Shell<double, 3, true, false>);
     shell_m.def("Advance_One_Step_IE_Hinge", &Advance_One_Step_IE_Discrete_Shell<double, 3, false, false>);
     shell_m.def("Advance_One_Step_IE_EIPC", &Advance_One_Step_IE_Discrete_Shell<double, 3, true, true>);
@@ -1123,11 +1124,13 @@ void Export_Discrete_Shell(py::module& m) {
 
     shell_m.def("Adjust_Material", &Adjust_Material<double, 3>);
 
-    // shell energy Psi(a, b) from a Python callable fn(Z, order); it replaces membrane + bending, see CUSTOM_SHELL_ENERGY.h
+    // shell energy Psi(a, b) from a Python callable fn(Z, order); it replaces membrane + bending, see CUSTOM_SHELL_ENERGY.h.
+    // The returned handle is passed into Advance_One_Step_IE_* explicitly (there is no hidden global on/off state);
+    // dropping it (or passing None to Advance_One_Step_IE_*) turns it back off.
+    py::class_<CUSTOM_SHELL_ENERGY_STATE, std::shared_ptr<CUSTOM_SHELL_ENERGY_STATE>>(shell_m, "CustomShellEnergyState");
     shell_m.def("Set_Custom_Shell_Energy", &Set_Custom_Shell_Energy<double, 3>,
         py::arg("X0"), py::arg("Elem"), py::arg("fn"),
         py::arg("tri_begin") = 0, py::arg("tri_end") = -1);
-    shell_m.def("Unset_Custom_Shell_Energy", &Unset_Custom_Shell_Energy);
 }
 
 }

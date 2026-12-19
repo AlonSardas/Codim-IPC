@@ -63,7 +63,8 @@ void Line_Search(
     std::vector<Eigen::Matrix<T, dim - 1, 1>>& closestPoint,
     std::vector<Eigen::Matrix<T, dim, dim - 1>>& tanBasis,
     std::vector<T>& normalForce,
-    T& DBCStiff, T& Eprev, T& alpha, T& feasibleAlpha)
+    T& DBCStiff, T& Eprev, T& alpha, T& feasibleAlpha,
+    const std::shared_ptr<CUSTOM_SHELL_ENERGY_STATE>& customShellEnergy)
 {
     // line search
     MESH_NODE<T, dim> Xprev;
@@ -85,7 +86,7 @@ void Line_Search(
                 fiberLimit, s, sHat, kappa_s, DBCb, X, Xtilde, nodeAttr, M, elemAttr, elasticityAttr, 
                 false, constraintSet, stencilInfo, dHat2, kappa, staticSolve, b, 
                 tet, tetAttr, tetElasticityAttr, rod, rodInfo, rodHinge, rodHingeInfo, 
-                stitchInfo, stitchRatio, k_stitch, E);
+                stitchInfo, stitchRatio, k_stitch, E, customShellEnergy);
             if (!valid) {
                 alpha /= 2.0;
             }
@@ -112,7 +113,7 @@ void Line_Search(
             s, sHat, kappa_s, DBCb, X, Xtilde, nodeAttr, M, elemAttr, elasticityAttr, 
             false, constraintSet, stencilInfo, dHat2, kappa, staticSolve, b, 
             tet, tetAttr, tetElasticityAttr, rod, rodInfo, rodHinge, rodHingeInfo, 
-            stitchInfo, stitchRatio, k_stitch, E);
+            stitchInfo, stitchRatio, k_stitch, E, customShellEnergy);
         if (valid) {
             if (withCollision) {
                 Compute_Constraint_Set<T, dim, false, elasticIPC>(X, nodeAttr, boundaryNode, boundaryEdge, boundaryTri, 
@@ -133,7 +134,7 @@ void Line_Search(
                 fiberLimit, s, sHat, kappa_s, DBCb, X, Xtilde, nodeAttr, M, elemAttr, elasticityAttr, 
                 withCollision, constraintSet, stencilInfo, dHat2, kappa, staticSolve, b, 
                 tet, tetAttr, tetElasticityAttr, rod, rodInfo, rodHinge, rodHingeInfo, 
-                stitchInfo, stitchRatio, k_stitch, E);
+                stitchInfo, stitchRatio, k_stitch, E, customShellEnergy);
             if (valid && withCollision && mu > 0) {
                 Compute_Friction_Potential(X, Xn, fricConstraintSet, closestPoint, tanBasis, normalForce, epsv2 * h * h, mu, E);
             }
@@ -184,7 +185,8 @@ int Advance_One_Step_IE_Discrete_Shell(
     const std::vector<T>& stitchRatio,
     T k_stitch,
     const std::vector<int>& particle,
-    const std::string& outputFolder)
+    const std::string& outputFolder,
+    const std::shared_ptr<CUSTOM_SHELL_ENERGY_STATE>& customShellEnergy = nullptr)
 {
     Eigen::setNbThreads(1);
     TIMER_FLAG("implicitEuler");
@@ -431,7 +433,7 @@ int Advance_One_Step_IE_Discrete_Shell(
         s, sHat, kappa_s, DBCb, X, Xtilde, nodeAttr, M, elemAttr, elasticityAttr, 
         withCollision, constraintSet, stencilInfo, dHat2, kappa, staticSolve, b, 
         tet, tetAttr, tetElasticityAttr, rod, rodInfo, rodHinge, rodHingeInfo, 
-        stitchInfo, stitchRatio, k_stitch, Eprev);
+        stitchInfo, stitchRatio, k_stitch, Eprev, customShellEnergy);
     if (withCollision && mu > 0) {
         Compute_Friction_Potential(X, Xn, fricConstraintSet, closestPoint, tanBasis, normalForce, epsv2 * h * h, mu, Eprev);
     }
@@ -459,7 +461,7 @@ int Advance_One_Step_IE_Discrete_Shell(
             s, sHat, kappa_s, DBCb, X, Xtilde, nodeAttr, M, elemAttr, 
             withCollision, constraintSet, stencilInfo, dHat2, kappa, staticSolve, b, elasticityAttr, 
             tet, tetAttr, tetElasticityAttr, rod, rodInfo, rodHinge, rodHingeInfo,
-            stitchInfo, stitchRatio, k_stitch);
+            stitchInfo, stitchRatio, k_stitch, customShellEnergy);
         if (withCollision && mu > 0) {
             Compute_Friction_Gradient(X, Xn, fricConstraintSet, closestPoint, tanBasis, normalForce, epsv2 * h * h, mu, nodeAttr);
         }
@@ -497,7 +499,7 @@ int Advance_One_Step_IE_Discrete_Shell(
                 withCollision, constraintSet, stencilInfo, fricConstraintSet, closestPoint, tanBasis, normalForce,
                 dHat2, kappa, mu, epsv2, staticSolve, b, elasticityAttr, 
                 tet, tetAttr, tetElasticityAttr, rod, rodInfo, rodHinge, rodHingeInfo, 
-                stitchInfo, stitchRatio, k_stitch, true, sysMtr);
+                stitchInfo, stitchRatio, k_stitch, true, sysMtr, customShellEnergy);
         }
 
         // compute search direction
@@ -561,7 +563,8 @@ int Advance_One_Step_IE_Discrete_Shell(
             rod, rodInfo, rodHinge, rodHingeInfo, stitchInfo, stitchRatio, k_stitch, particle, outputFolder,
             sol, DBCb, Xn, Xtilde, constraintSet, stencilInfo, constraintSetPTEE, kappa, 
             boundaryNode, boundaryEdge, boundaryTri, NNExclusion, BNArea, BEArea, BTArea, codimBNStartInd, 
-            fricConstraintSet, closestPoint, tanBasis, normalForce, DBCStiff, Eprev, alpha, feasibleAlpha);
+            fricConstraintSet, closestPoint, tanBasis, normalForce, DBCStiff, Eprev, alpha, feasibleAlpha,
+            customShellEnergy);
 
         if constexpr (!elasticIPC) {
             if (constraintSet_prev.size()) {
@@ -583,7 +586,7 @@ int Advance_One_Step_IE_Discrete_Shell(
                         s, sHat, kappa_s, DBCb, X, Xtilde, nodeAttr, M, elemAttr, elasticityAttr, 
                         withCollision, constraintSet, stencilInfo, dHat2, kappa, staticSolve, b, 
                         tet, tetAttr, tetElasticityAttr, rod, rodInfo, rodHinge, rodHingeInfo, 
-                        stitchInfo, stitchRatio, k_stitch, Eprev);
+                        stitchInfo, stitchRatio, k_stitch, Eprev, customShellEnergy);
                     if (withCollision && mu > 0) {
                         Compute_Friction_Potential(X, Xn, fricConstraintSet, closestPoint, tanBasis, normalForce, epsv2 * h * h, mu, Eprev);
                     }
@@ -633,7 +636,7 @@ int Advance_One_Step_IE_Discrete_Shell(
                     s, sHat, kappa_s, DBCb, X, Xtilde, nodeAttr, M, elemAttr, elasticityAttr, 
                     withCollision, constraintSet, stencilInfo, dHat2, kappa, staticSolve, b, 
                     tet, tetAttr, tetElasticityAttr, rod, rodInfo, rodHinge, rodHingeInfo, 
-                    stitchInfo, stitchRatio, k_stitch, Eprev);
+                    stitchInfo, stitchRatio, k_stitch, Eprev, customShellEnergy);
                 if (withCollision && mu > 0) {
                     Compute_Friction_Potential(X, Xn, fricConstraintSet, closestPoint, tanBasis, normalForce, epsv2 * h * h, mu, Eprev);
                 }
@@ -740,7 +743,7 @@ int Advance_One_Step_IE_Discrete_Shell(
                             s, sHat, kappa_s, DBCb, X, Xtilde, nodeAttr, M, elemAttr, elasticityAttr, 
                             withCollision, constraintSet, stencilInfo, dHat2, kappa, staticSolve, b, 
                             tet, tetAttr, tetElasticityAttr, rod, rodInfo, rodHinge, rodHingeInfo, 
-                            stitchInfo, stitchRatio, k_stitch, Eprev);
+                            stitchInfo, stitchRatio, k_stitch, Eprev, customShellEnergy);
                         if (withCollision && mu > 0) {
                             Compute_Friction_Potential(X, Xn, fricConstraintSet, closestPoint, tanBasis, normalForce, epsv2 * h * h, mu, Eprev);
                         }
@@ -758,7 +761,7 @@ int Advance_One_Step_IE_Discrete_Shell(
                     fiberLimit, s, sHat, kappa_s, DBCb, X, Xtilde, nodeAttr, M, elemAttr, elasticityAttr, 
                     withCollision, constraintSet, stencilInfo, dHat2, kappa, staticSolve, b, 
                     tet, tetAttr, tetElasticityAttr, rod, rodInfo, rodHinge, rodHingeInfo, 
-                    stitchInfo, stitchRatio, k_stitch, Eprev);
+                    stitchInfo, stitchRatio, k_stitch, Eprev, customShellEnergy);
                 if (withCollision && mu > 0) {
                     Compute_Friction_Potential(X, Xn, fricConstraintSet, closestPoint, tanBasis, normalForce, epsv2 * h * h, mu, Eprev);
                 }
@@ -783,7 +786,7 @@ int Advance_One_Step_IE_Discrete_Shell(
                             s, sHat, kappa_s, DBCb, X, Xtilde, nodeAttr, M, elemAttr, 
                             withCollision, constraintSet, stencilInfo, dHat2, kappa, staticSolve, b, elasticityAttr, 
                             tet, tetAttr, tetElasticityAttr, rod, rodInfo, rodHinge, rodHingeInfo,
-                            stitchInfo, stitchRatio, k_stitch);
+                            stitchInfo, stitchRatio, k_stitch, customShellEnergy);
                         Compute_Friction_Gradient(X, Xn, fricConstraintSet, closestPoint, tanBasis, normalForce, epsv2 * h * h, mu, nodeAttr);
                         if (DBCStiff) {
                             Compute_DBC_Gradient(X, nodeAttr, DBC, DBCStiff);
@@ -814,7 +817,7 @@ int Advance_One_Step_IE_Discrete_Shell(
                             withCollision, constraintSet, stencilInfo, fricConstraintSet, closestPoint, tanBasis, normalForce,
                             dHat2, kappa, mu, epsv2, staticSolve, b, elasticityAttr, 
                             tet, tetAttr, tetElasticityAttr, rod, rodInfo, rodHinge, rodHingeInfo, 
-                            stitchInfo, stitchRatio, k_stitch, true, sysMtr);
+                            stitchInfo, stitchRatio, k_stitch, true, sysMtr, customShellEnergy);
                         // compute search direction
                         {
                             TIMER_FLAG("linearSolve");
@@ -847,7 +850,7 @@ int Advance_One_Step_IE_Discrete_Shell(
                                 s, sHat, kappa_s, DBCb, X, Xtilde, nodeAttr, M, elemAttr, elasticityAttr, 
                                 withCollision, constraintSet, stencilInfo, dHat2, kappa, staticSolve, b, 
                                 tet, tetAttr, tetElasticityAttr, rod, rodInfo, rodHinge, rodHingeInfo, 
-                                stitchInfo, stitchRatio, k_stitch, Eprev);
+                                stitchInfo, stitchRatio, k_stitch, Eprev, customShellEnergy);
                             Compute_Friction_Potential(X, Xn, fricConstraintSet, closestPoint, tanBasis, normalForce, epsv2 * h * h, mu, Eprev);
                             if (DBCStiff) {
                                 Compute_DBC_Energy(X, nodeAttr, DBC, DBCStiff, Eprev);

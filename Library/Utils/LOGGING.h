@@ -39,7 +39,7 @@ void JGSL_DEBUG(const Eigen::Matrix<T, size, size>& m) {
     puts("");
 }
 
-void JGSL_FILE(std::string name, double value) {
+inline void JGSL_FILE(std::string name, double value) {
     static std::map<std::string, bool> first_run;
     std::string fp = PARAMETER::Get("Basic.log_folder", std::string("")) + name + std::string(".txt");
     if (!first_run[name]) {
@@ -52,11 +52,11 @@ void JGSL_FILE(std::string name, double value) {
     fclose(f);
 }
 
-std::map<std::string, double> analyze_min;
-std::map<std::string, double> analyze_max;
-std::map<std::string, double> analyze_total;
-std::map<std::string, double> analyze_number;
-void JGSL_ANALYZE(std::string name, double value) {
+inline std::map<std::string, double> analyze_min;
+inline std::map<std::string, double> analyze_max;
+inline std::map<std::string, double> analyze_total;
+inline std::map<std::string, double> analyze_number;
+inline void JGSL_ANALYZE(std::string name, double value) {
     JGSL_FILE(name, value);
     ++analyze_number[name];
     if (analyze_number[name] == 1) {

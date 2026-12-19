@@ -695,7 +695,7 @@ void Convert_Seg_File(const std::string& folderPath,
     }
 }
 
-void Find_Boundary_Edge_And_Node(int Xsize, 
+inline void Find_Boundary_Edge_And_Node(int Xsize, 
     MESH_ELEM<2>& triangles,
     std::vector<int>& boundaryNode,
     std::vector<VECTOR<int, 2>>& boundaryEdge)
@@ -727,7 +727,7 @@ void Find_Boundary_Edge_And_Node(int Xsize,
     }
 }
 
-void Find_Surface_Primitives(
+inline void Find_Surface_Primitives(
     int Xsize, MESH_ELEM<2>& Tri,
     std::vector<int>& boundaryNode,
     std::vector<VECTOR<int, 2>>& boundaryEdge,
@@ -1081,7 +1081,7 @@ void Modify_UV(
     }
 }
 
-void addIndToBiMap(
+inline void addIndToBiMap(
     std::map<int, int>& global2local,
     std::vector<int>& local2global,
     int globalI)
@@ -1322,7 +1322,7 @@ void Extrude_Cylinder(const std::string& filePath)
 
 //#####################################################################
 
-void Export_MeshIO(py::module& m) {
+inline void Export_MeshIO(py::module& m) {
     m.def("Read_TriMesh_Obj", &Read_TriMesh_Obj<double, 2>, "read triangle mesh from obj file");
     m.def("Read_TriMesh_Obj", &Read_TriMesh_Obj<double, 3>, "read triangle mesh from obj file");
     m.def("Read_TriMesh_Tex_Obj", &Read_TriMesh_Tex_Obj<double, 3>, "read triangle mesh with texture to obj file");

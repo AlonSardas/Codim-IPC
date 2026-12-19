@@ -33,15 +33,15 @@ LIGHTCYAN = "\033[01;36m";
 WHITE = "\033[01;37m";
 */
 
-std::map<std::pair<std::string, int>, int> name_scope;
+inline std::map<std::pair<std::string, int>, int> name_scope;
 
-std::vector<std::pair<std::string, int>> scope_name(1, std::make_pair("Global", -1));
-std::vector<std::chrono::duration<double>> scope_duration(1, std::chrono::duration<double>(0));
-std::vector<std::chrono::duration<double>> global_duration(1, std::chrono::duration<double>(0));
-std::vector<std::vector<int>> scope_edges(1, std::vector<int>());
-std::vector<int> scope_stack(1, 0);
+inline std::vector<std::pair<std::string, int>> scope_name(1, std::make_pair("Global", -1));
+inline std::vector<std::chrono::duration<double>> scope_duration(1, std::chrono::duration<double>(0));
+inline std::vector<std::chrono::duration<double>> global_duration(1, std::chrono::duration<double>(0));
+inline std::vector<std::vector<int>> scope_edges(1, std::vector<int>());
+inline std::vector<int> scope_stack(1, 0);
 
-std::string duration2string(const std::chrono::duration<double>& elapsed_seconds)
+inline std::string duration2string(const std::chrono::duration<double>& elapsed_seconds)
 {
     using namespace std::chrono;
     std::string str;
@@ -114,9 +114,9 @@ public:
         current_time = std::chrono::steady_clock::now();
     }
 };
-GlobalTimer global_timer;
+inline GlobalTimer global_timer;
 
-void traverseScopes(int id, int depth)
+inline void traverseScopes(int id, int depth)
 {
     auto printScope = [&]() {
         std::string scope_str = duration2string(scope_duration[id]);
@@ -158,7 +158,7 @@ void traverseScopes(int id, int depth)
     }
 }
 
-void progress(double current_t, double duration)
+inline void progress(double current_t, double duration)
 {
     int length = 50;
 
@@ -172,7 +172,7 @@ void progress(double current_t, double duration)
     std::cout << current_t / duration * 100;
 }
 
-void flush(int current_frame, int frame_num, double elasped_dt, double frame_dt) {
+inline void flush(int current_frame, int frame_num, double elasped_dt, double frame_dt) {
     progress(elasped_dt, frame_dt);
     std::cout << " Frame " << current_frame << std::endl;
     progress(current_frame, frame_num);
@@ -196,7 +196,7 @@ void flush(int current_frame, int frame_num, double elasped_dt, double frame_dt)
 //#define TIMER_FLUSH() TIMER::flush()
 //#define TIMER_PROGRESS(current_t, duration) TIMER::progress(current_t, duration)
 
-void Export_Profiler(py::module& m) {
+inline void Export_Profiler(py::module& m) {
     m.def("TIMER_FLUSH", &TIMER::flush, py::call_guard<py::scoped_ostream_redirect, py::scoped_estream_redirect>());
 }
 

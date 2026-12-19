@@ -521,17 +521,17 @@ template <typename T>
 constexpr std::string get_type_short_name();
 
 template <>
-std::string get_type_short_name<float>() {
+inline std::string get_type_short_name<float>() {
     return "f";
 }
 
 template <>
-std::string get_type_short_name<double>() {
+inline std::string get_type_short_name<double>() {
     return "d";
 }
 
 template <>
-std::string get_type_short_name<int>() {
+inline std::string get_type_short_name<int>() {
     return "i";
 }
 
@@ -591,7 +591,7 @@ void Register_Matrix(py::module& m, Class& cls)
             .def("cofactor", &MATRIX<T, dim>::cofactor);
 }
 
-void Export_Vector(py::module& m) {
+inline void Export_Vector(py::module& m) {
     Register_Vector<float, 2>(m, py::class_<VECTOR<float, 2>>(m, "Vector2f").def(py::init<>()).def(py::init<float, float>()));
     Register_Vector<float, 3>(m, py::class_<VECTOR<float, 3>>(m, "Vector3f").def(py::init<>()).def(py::init<float, float, float>()));
     Register_Vector<float, 4>(m, py::class_<VECTOR<float, 4>>(m, "Vector4f").def(py::init<>()).def(py::init<float, float, float, float>()));

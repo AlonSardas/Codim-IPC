@@ -107,7 +107,7 @@ void Singular_Value_Decomposition(
     3X3 SVD
 */
 
-void Singular_Value_Decomposition_(
+inline void Singular_Value_Decomposition_(
     const MATRIX<double, 3>&A,
     MATRIX<double, 3>&U,
     VECTOR<double, 3>&Sigma,

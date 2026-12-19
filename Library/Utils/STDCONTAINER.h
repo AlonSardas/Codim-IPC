@@ -21,7 +21,7 @@ PYBIND11_MAKE_OPAQUE(std::map<std::pair<int, int>, int>);
 namespace py = pybind11;
 namespace JGSL {
 
-void Export_StdContainer(py::module& m) {
+inline void Export_StdContainer(py::module& m) {
     py::bind_vector<std::vector<VECTOR<int, 2>>>(m, "StdVectorVector2i");
     py::bind_vector<std::vector<VECTOR<int, 3>>>(m, "StdVectorVector3i");
     py::bind_vector<std::vector<VECTOR<int, 4>>>(m, "StdVectorVector4i");

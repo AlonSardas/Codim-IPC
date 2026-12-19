@@ -10,7 +10,7 @@ namespace py = pybind11;
 namespace JGSL {
 namespace PARAMETER {
 
-boost::property_tree::ptree pt;
+inline boost::property_tree::ptree pt;
 
 template <class T>
 void Set(std::string key, T value) { pt.put(key, value); }
@@ -18,7 +18,7 @@ void Set(std::string key, T value) { pt.put(key, value); }
 template <class T>
 T Get(std::string key, T default_value) { return pt.get(key, default_value); }
 
-void Export(py::module &m) {
+inline void Export(py::module &m) {
     m.def("Set_Parameter", &Set<bool>);
     m.def("Set_Parameter", &Set<int>);
     m.def("Set_Parameter", &Set<float>);

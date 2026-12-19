@@ -9,7 +9,7 @@
 
 namespace JGSL {
 
-void Get_Eigen_Values(
+inline void Get_Eigen_Values(
     const MATRIX<double, 3>& A_Sym,
     VECTOR<double, 3>& lambda) {
     using T = double;
@@ -46,7 +46,7 @@ void Get_Eigen_Values(
 }
 
 
-void Get_Eigen_Vectors(
+inline void Get_Eigen_Vectors(
     const MATRIX<double,3>& A_Sym,
     const VECTOR<double,3>& lambda,
     MATRIX<double,3>& V) {

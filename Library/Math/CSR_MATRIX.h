@@ -194,7 +194,7 @@ void Export_SPARSE_MATRIX_Impl(py::module& m) {
         ;
 }
 
-void Export_SPARSE_MATRIX(py::module& m) {
+inline void Export_SPARSE_MATRIX(py::module& m) {
     Export_SPARSE_MATRIX_Impl<float>(m);
     Export_SPARSE_MATRIX_Impl<double>(m);
 }

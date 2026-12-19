@@ -265,7 +265,7 @@ void Pop_Back_Dirichlet(
 }
 
 //#####################################################################
-void Export_Boundary_Condition(py::module& m) {
+inline void Export_Boundary_Condition(py::module& m) {
     m.def("Init_Dirichlet", &Init_Dirichlet<double, 2>);
     m.def("Init_Dirichlet", &Init_Dirichlet<double, 3>);
 

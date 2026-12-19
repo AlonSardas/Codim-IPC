@@ -275,7 +275,7 @@ void Elem_To_Node(
     });
 }
 
-void Export_Elem_To_Node(py::module& m) {
+inline void Export_Elem_To_Node(py::module& m) {
     m.def("Compute_Mass_And_Init_Velocity", &Compute_Mass_And_Init_Velocity<double, 2>);
     m.def("Compute_Mass_And_Init_Velocity", &Compute_Mass_And_Init_Velocity<double, 3>);
     m.def("Compute_Mass_And_Init_Velocity_NoAlloc", &Compute_Mass_And_Init_Velocity<double, 3, false>);

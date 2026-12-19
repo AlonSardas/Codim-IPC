@@ -142,7 +142,7 @@ void Compute_Deformation_Gradient(
     });
 }
 
-void Export_Deformation_Gradient(py::module& m) {
+inline void Export_Deformation_Gradient(py::module& m) {
     m.def("Compute_Vol_And_Inv_Basis", &Compute_Vol_And_Inv_Basis<double, 2>);
     m.def("Compute_Vol_And_Inv_Basis", &Compute_Vol_And_Inv_Basis<double, 3>);
     m.def("Update_Inv_Basis", &Update_Inv_Basis<double, 3>);
